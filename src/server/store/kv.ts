@@ -5,7 +5,15 @@ import type { FavoritesStore } from "./types"
 const groupsKey = "fav/groups"
 const prefix = "fav/entry/"
 
+function toJson(value: Entry | Groups): Parameters<Plugin.Context["storage"]["set"]>[1] {
+  return JSON.parse(JSON.stringify(value))
+}
+
 export function createKVStore(storage: Plugin.Context["storage"]): FavoritesStore {
+  async function getEntry(id: string): Promise<Entry | undefined> {
+    return await storage.get(prefix + id) as unknown as Entry | undefined
+  }
+
   async function* entries() {
     let after: string | undefined
     do {
@@ -20,11 +28,14 @@ export function createKVStore(storage: Plugin.Context["storage"]): FavoritesStor
       const value = await storage.get(groupsKey)
       return (value as unknown as Groups | undefined) ?? { projects: {} }
     },
-    setGroups: groups => storage.set(groupsKey, JSON.parse(JSON.stringify(groups))),
-    async getEntry(id) {
-      return await storage.get(prefix + id) as unknown as Entry | undefined
+    setGroups: groups => storage.set(groupsKey, toJson(groups)),
+    getEntry,
+    async putEntry(entry) {
+      const current = await getEntry(entry.id)
+      const { title, pinned, color, order } = entry
+      const next = current ? { ...current, title, pinned, color, order } : entry
+      await storage.set(prefix + entry.id, toJson(next))
     },
-    putEntry: entry => storage.set(prefix + entry.id, JSON.parse(JSON.stringify(entry))),
     deleteEntry: id => storage.remove(prefix + id),
     async listEntries() {
       const result: Entry[] = []

@@ -49,6 +49,19 @@ test("persists a snapshot by entry ID and lists it", async () => {
   expect(await store.listEntries()).toEqual([entry("1")])
 })
 
+test("queued updates to the same ID edit metadata but preserve the first snapshot", async () => {
+  const storage = memory()
+  const store = createStore({ storage })
+  const metadata = { title: "edited", pinned: true, color: "blue", order: 3 } as const
+  await Promise.all([
+    store.putEntry(entry("1")),
+    createStore({ storage }).putEntry({
+      ...entry("1"), ...metadata, parts: [{ type: "text", text: "replacement" }], text: "replacement",
+    }),
+  ])
+  expect(await store.getEntry("1")).toEqual({ ...entry("1"), ...metadata })
+})
+
 test("deletes an entry", async () => {
   const store = createStore({ storage: memory() })
   await store.putEntry(entry("1"))
