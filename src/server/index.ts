@@ -4,6 +4,7 @@ import { applyProjectUpdated, applySessionDeleted, applySessionRenamed } from ".
 import { handlers, ReplyFavorites } from "./rpc"
 import { createService, FavoriteError, type Live } from "./service"
 import { createStore } from "./store"
+import { registerFavoriteTool } from "./tool"
 
 function reader(ctx: Plugin.Context) {
   return async (id: string) => {
@@ -78,21 +79,14 @@ export default Plugin.define({
   id: "reply-favorites",
   async setup(ctx) {
     const store = createStore(ctx)
+    const read = reader(ctx)
     const service = createService({
-      store, read: reader(ctx), now: Date.now, newId: () => crypto.randomUUID(),
+      store, read, now: Date.now, newId: () => crypto.randomUUID(),
       live: () => live(ctx, store),
       emit: async () => { await reg.events.emit("favorites.updated", {}) },
     })
     const reg = await ctx.rpc.register(ReplyFavorites, handlers(service))
-    // Task 7 replaces this placeholder with registerFavoriteTool(ctx, service).
-    const tool = await ctx.tool.transform(editor => {
-      editor.add({
-        name: "favorite_reply", options: { namespace: "favorites" },
-        description: "收藏回复（暂未启用）",
-        input: { type: "object", properties: { messageID: { type: "string" } }, additionalProperties: false },
-        execute: async () => ({ content: "收藏工具暂未启用。" }),
-      })
-    })
+    const tool = await registerFavoriteTool(ctx, { add: service.add, read })
     const controller = new AbortController()
     const listener = subscribe(ctx, service, controller.signal).catch(error => {
       if (!controller.signal.aborted) console.error("[reply-favorites] subscription failed", error)
