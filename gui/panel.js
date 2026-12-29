@@ -88,6 +88,15 @@ function registerPanel(ctx, ui, client) {
             ctx.services.Toast.Show({ title: "修改收藏失败" });
         }
     }
+    async function dialog(show) {
+        try {
+            return await show();
+        }
+        catch {
+            ctx.services.Toast.Show({ title: "收藏对话框出错" });
+            return null;
+        }
+    }
     function showMenu(item) {
         const entryID = item.id;
         const key = (0, row_1.optionsKey)(item);
@@ -107,9 +116,9 @@ function registerPanel(ctx, ui, client) {
                         { id: "pin", title: item.pinned ? "取消置顶" : "置顶", icon: "reply-favorites:pushpin",
                             run: () => write(() => client.update({ entryID, pinned: !item.pinned })) },
                         { id: "rename", title: "改名", icon: "pencil-line", async run() {
-                                const title = await Dialog.PromptAsync({
+                                const title = await dialog(() => Dialog.PromptAsync({
                                     title: "改名", initial: item.title ?? "", placeholder: item.preview, confirmLabel: "保存",
-                                });
+                                }));
                                 if (title !== null)
                                     await write(() => client.update({ entryID, title: title.trim() || null }));
                             } },
@@ -121,9 +130,9 @@ function registerPanel(ctx, ui, client) {
                     ] },
                 { items: [
                         { id: "remove", title: "移除", icon: "trash", danger: true, async run() {
-                                const confirmed = await Dialog.ConfirmAsync({
+                                const confirmed = await dialog(() => Dialog.ConfirmAsync({
                                     title: "移除收藏", body: `确定移除“${item.title || item.preview}”吗？`, confirmLabel: "移除", destructive: true,
-                                });
+                                }));
                                 if (confirmed)
                                     await write(() => client.remove({ entryID }));
                             } },
@@ -131,13 +140,16 @@ function registerPanel(ctx, ui, client) {
             ],
         }, () => !reader && data.entries.includes(item));
     }
-    function row(item, compact, theme) {
+    function row(item, compact, normal, hover) {
+        const pickerOpen = picker === item.id;
+        const hoverInk = item.color ? ui.hex((0, colors_1.inkFor)(item.color, hover)) : undefined;
         const content = (0, row_1.renderRow)(ui, item, {
-            compact, selected: false, canDrag: false, alive: isAlive(item),
-            titleColor: item.color ? ui.hex((0, colors_1.inkFor)(item.color, theme)) : undefined,
+            compact, selected: false, canDrag: false, alive: isAlive(item), pickerOpen,
+            titleColor: item.color && !pickerOpen ? ui.hex((0, colors_1.inkFor)(item.color, normal)) : hoverInk,
+            hoverTitleColor: pickerOpen ? undefined : hoverInk,
             onOpen: () => open(item), onMenu: () => showMenu(item),
         });
-        if (picker !== item.id)
+        if (!pickerOpen)
             return content;
         const key = (0, row_1.optionsKey)(item);
         function cancel() {
@@ -149,7 +161,7 @@ function registerPanel(ctx, ui, client) {
             content, (0, swatches_1.swatches)(ui, [item], key, item.color, color => {
                 cancel();
                 return write(() => client.update({ entryID: item.id, color }));
-            }, theme, cancel),
+            }, hover, cancel),
         ]);
     }
     function group(key, title, children) {
@@ -169,6 +181,7 @@ function registerPanel(ctx, ui, client) {
         const { compact } = (0, view_1.readView)(preferences.Get());
         const { groups, entries } = data;
         const theme = { dark: Theme.IsDark(), surface: Theme.Resolve(mobile ? "bg-weak" : "bg-base") };
+        const hover = { dark: theme.dark, surface: (0, colors_1.composite)(theme.surface, Theme.Resolve("surface-hover")) };
         return ui.col({ grow: 1, minH: 0, scrollY: true, gap: 4, pad: 8 }, [
             ...Array.from(byProject(entries), ([pid, sessions]) => {
                 const project = groups.projects[pid];
@@ -181,7 +194,7 @@ function registerPanel(ctx, ui, client) {
                             key: key + "-list", w: "full", scrollY: false, gap: 3, count: rows.length, version,
                             estimatedRowHeight: compact ? 30 : 68, rowKey: i => rows[i].id,
                             scrollToIndex: index >= 0 ? index : undefined,
-                            renderRow: i => row(rows[i], compact, theme),
+                            renderRow: i => row(rows[i], compact, theme, hover),
                         }),
                     ]);
                 }));

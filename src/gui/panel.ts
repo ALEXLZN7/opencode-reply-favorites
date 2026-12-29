@@ -1,5 +1,5 @@
 import type { Client } from "./client"
-import { bookmarkColors, inkFor, type Surface } from "./colors"
+import { bookmarkColors, composite, inkFor, type Surface } from "./colors"
 import { registerMenus } from "./menus"
 import { renderReader, type Reader } from "./reader"
 import { optionsKey, renderRow } from "./row"
@@ -88,6 +88,15 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
     }
   }
 
+  async function dialog<T>(show: () => Promise<T>) {
+    try {
+      return await show()
+    } catch {
+      ctx.services.Toast.Show({ title: "收藏对话框出错" })
+      return null
+    }
+  }
+
   function showMenu(item: EntrySummary) {
     const entryID = item.id
     const key = optionsKey(item)
@@ -106,9 +115,9 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
           { id: "pin", title: item.pinned ? "取消置顶" : "置顶", icon: "reply-favorites:pushpin",
             run: () => write(() => client.update({ entryID, pinned: !item.pinned })) },
           { id: "rename", title: "改名", icon: "pencil-line", async run() {
-            const title = await Dialog.PromptAsync({
+            const title = await dialog(() => Dialog.PromptAsync({
               title: "改名", initial: item.title ?? "", placeholder: item.preview, confirmLabel: "保存",
-            })
+            }))
             if (title !== null) await write(() => client.update({ entryID, title: title.trim() || null }))
           } },
           { id: "color", title: "颜色", icon: "outline-text", run() {
@@ -119,9 +128,9 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
         ] },
         { items: [
           { id: "remove", title: "移除", icon: "trash", danger: true, async run() {
-            const confirmed = await Dialog.ConfirmAsync({
+            const confirmed = await dialog(() => Dialog.ConfirmAsync({
               title: "移除收藏", body: `确定移除“${item.title || item.preview}”吗？`, confirmLabel: "移除", destructive: true,
-            })
+            }))
             if (confirmed) await write(() => client.remove({ entryID }))
           } },
         ] },
@@ -129,13 +138,16 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
     }, () => !reader && data.entries.includes(item))
   }
 
-  function row(item: EntrySummary, compact: boolean, theme: Surface) {
+  function row(item: EntrySummary, compact: boolean, normal: Surface, hover: Surface) {
+    const pickerOpen = picker === item.id
+    const hoverInk = item.color ? ui.hex(inkFor(item.color, hover)) : undefined
     const content = renderRow(ui, item, {
-      compact, selected: false, canDrag: false, alive: isAlive(item),
-      titleColor: item.color ? ui.hex(inkFor(item.color, theme)) : undefined,
+      compact, selected: false, canDrag: false, alive: isAlive(item), pickerOpen,
+      titleColor: item.color && !pickerOpen ? ui.hex(inkFor(item.color, normal)) : hoverInk,
+      hoverTitleColor: pickerOpen ? undefined : hoverInk,
       onOpen: () => open(item), onMenu: () => showMenu(item),
     })
-    if (picker !== item.id) return content
+    if (!pickerOpen) return content
     const key = optionsKey(item)
     function cancel() {
       picker = undefined
@@ -146,7 +158,7 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
       content, swatches(ui, [item], key, item.color, color => {
         cancel()
         return write(() => client.update({ entryID: item.id, color }))
-      }, theme, cancel),
+      }, hover, cancel),
     ])
   }
 
@@ -166,6 +178,7 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
     const { compact } = readView(preferences.Get())
     const { groups, entries } = data
     const theme = { dark: Theme.IsDark(), surface: Theme.Resolve(mobile ? "bg-weak" : "bg-base") }
+    const hover = { dark: theme.dark, surface: composite(theme.surface, Theme.Resolve("surface-hover")) }
     return ui.col({ grow: 1, minH: 0, scrollY: true, gap: 4, pad: 8 }, [
       ...Array.from(byProject(entries), ([pid, sessions]) => {
         const project = groups.projects[pid]
@@ -179,7 +192,7 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
                 key: key + "-list", w: "full", scrollY: false, gap: 3, count: rows.length, version,
                 estimatedRowHeight: compact ? 30 : 68, rowKey: i => rows[i].id,
                 scrollToIndex: index >= 0 ? index : undefined,
-                renderRow: i => row(rows[i], compact, theme),
+                renderRow: i => row(rows[i], compact, theme, hover),
               }),
             ])
           }))

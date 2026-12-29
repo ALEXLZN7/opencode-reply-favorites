@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { bookmarkColors, inkFor, palette } from "../src/gui/colors"
+import { bookmarkColors, composite, inkFor, palette } from "../src/gui/colors"
 
 function light(hex: string) {
   const [r, g, b] = hex.slice(1).match(/../g)!.map(pair => {
@@ -15,6 +15,16 @@ test("eight named inks preserve the cyan bases on high contrast surfaces", () =>
   expect(palette.cyan).toEqual(["#46def1", "#006e7e"])
   expect(inkFor("cyan", { dark: true, surface: "#161616ff" })).toBe("#46def1")
   expect(inkFor("cyan", { dark: false, surface: "#ffffff" })).toBe("#006e7e")
+})
+
+test("hover alpha is composited before checking yellow contrast", () => {
+  const surface = composite("#e4e4e4ff", "#0000000a")
+  expect(surface).toBe("#dbdbdb")
+  expect(composite("#161616ff", "#ffffff0f")).toBe("#242424")
+  expect(composite("#161616", "#123456")).toBe("#123456")
+  const contrast = (hex: string) => (light(surface) + 0.05) / (light(hex) + 0.05)
+  expect(contrast(palette.yellow[1])).toBeLessThan(4.5)
+  expect(contrast(inkFor("yellow", { dark: false, surface }))).toBeGreaterThanOrEqual(4.5)
 })
 
 test.each(["#161616", "#ffffff", "#777777", "#757575", "#906435"])("rounded ink meets WCAG on %s", surface => {

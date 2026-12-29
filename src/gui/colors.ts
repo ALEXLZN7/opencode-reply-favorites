@@ -11,6 +11,16 @@ function rgb(hex: string) {
   return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
 }
 
+function toHex(channels: number[]) {
+  return "#" + channels.map(c => Math.round(c).toString(16).padStart(2, "0")).join("")
+}
+
+export function composite(base: string, overlay: string): string {
+  const background = rgb(base)
+  const alpha = overlay.length === 9 ? parseInt(overlay.slice(7), 16) / 255 : 1
+  return toHex(rgb(overlay).map((c, i) => background[i] * (1 - alpha) + c * alpha))
+}
+
 function luminance(hex: string) {
   const [r, g, b] = rgb(hex).map(channel => {
     const x = channel / 255
@@ -41,7 +51,7 @@ export function inkFor(color: EntryColor, { dark, surface }: Surface): string {
   // Test the rounded output, retaining a known passing endpoint.
   for (let i = 0; i < 8; i++) {
     const t = (low + high) / 2
-    const hex = "#" + channels.map(c => Math.round(c + (target - c) * t).toString(16).padStart(2, "0")).join("")
+    const hex = toHex(channels.map(c => c + (target - c) * t))
     if (readable(hex)) {
       high = t
       best = hex

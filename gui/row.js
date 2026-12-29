@@ -13,7 +13,8 @@ function renderRow(ui, item, opts) {
     const title = item.title || item.preview;
     return ui.row({
         key, w: "full", align: "center", gap: 7, px: 6, py: compact ? 3 : 6, radius: 6,
-        hover: "surface-hover", fill: selected ? "surface-selected" : undefined,
+        hoverGroup: !opts.pickerOpen, hover: opts.pickerOpen ? undefined : "surface-hover",
+        fill: selected ? "surface-selected" : undefined,
     }, [
         canDrag && ui.dragItem({
             key: key + "-grip", group: `favorites-${item.sessionID}-${item.pinned}`, data: item.id, cursor: "grab", pad: 3,
@@ -26,7 +27,10 @@ function renderRow(ui, item, opts) {
             opacity: disabled ? 0.5 : 1, cursor: disabled ? "not-allowed" : "pointer",
             onPress: disabled ? undefined : onOpen,
         }, [
-            ui.text(title, { color: opts.titleColor, weight: "medium", size: 13, noWrap: compact, wrap: !compact, maxLines: compact ? 1 : 2, truncate: true }),
+            ui.text(title, {
+                color: opts.titleColor, hoverGroupColor: opts.hoverTitleColor, weight: "medium", size: 13,
+                noWrap: compact, wrap: !compact, maxLines: compact ? 1 : 2, truncate: true,
+            }),
             !compact && ui.text((0, format_1.previewOf)(item.preview), { size: 12, maxLines: 2, wrap: true, truncate: true }),
             !compact && ui.text((0, format_1.relativeTime)(item.createdAt, Date.now()), { size: 12, color: "text-weak" }),
         ]),
