@@ -7,11 +7,14 @@ import ts from "typescript"
  * @param {{ id?: string, name?: string, version: string }} packageJson
  */
 export function validateManifest(pluginTomlText, packageJson) {
+  const { id, version } = packageJson
+  if (id !== "reply-favorites") {
+    throw new Error("package.json id must be reply-favorites")
+  }
   const header = pluginTomlText.split(/^[ \t]*\[/m, 1)[0]
-  const id = packageJson.id ?? packageJson.name?.replace(/^opencode-/, "")
-  for (const [key, expected] of Object.entries({ id, version: packageJson.version })) {
-    const field = new RegExp(`^\\s*${key}\\s*=\\s*"([^"]+)"\\s*(?:#.*)?$`, "m")
-    if (!expected || header.match(field)?.[1] !== expected) {
+  for (const [key, expected] of Object.entries({ id, version })) {
+    const field = new RegExp(String.raw`^[ \t]*${key}[ \t]*=[ \t]*(["'])([^"'\r\n]+)\1[ \t]*(?:#.*)?$`, "m")
+    if (!expected || header.match(field)?.[2] !== expected) {
       throw new Error(`plugin.toml ${key} must match package.json (${expected})`)
     }
   }
