@@ -1,7 +1,7 @@
 import { bookmarkColors, checkInk, inkFor, type Surface } from "./colors"
 import type { EntryColor, EntrySummary } from "./types"
 
-const names = { red: "红", orange: "橙", yellow: "黄", green: "绿", cyan: "青", blue: "蓝", purple: "紫", pink: "粉" }
+export const names = { red: "红", orange: "橙", yellow: "黄", green: "绿", cyan: "青", blue: "蓝", purple: "紫", pink: "粉" }
 
 export function swatches(
   ui: UiLibrary, items: readonly Pick<EntrySummary, "color">[], triggerKey: string,

@@ -3,11 +3,14 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.registerPanel = registerPanel;
 const colors_1 = require("./colors");
 const menus_1 = require("./menus");
+const order_1 = require("./order");
 const reader_1 = require("./reader");
 const row_1 = require("./row");
 const swatches_1 = require("./swatches");
 const view_1 = require("./view");
 const icon = "reply-favorites:bookmark";
+const filters = ["all", "pinned", ...colors_1.bookmarkColors];
+const sorts = [["newest", "最新收藏"], ["conversation", "对话顺序"], ["manual", "手动"]];
 function byProject(entries) {
     const projects = new Map();
     for (const item of entries) {
@@ -38,6 +41,144 @@ function registerPanel(ctx, ui, client) {
     let dirty = true;
     let failed = false;
     let picker;
+    let selection;
+    let bulkPicker = false;
+    let moving = false;
+    let batching = false;
+    function select(next) {
+        opening++;
+        selection = next;
+        picker = undefined;
+        bulkPicker = false;
+        changed.Fire();
+    }
+    function setView(edit) {
+        preferences.Set({ ...(0, view_1.readView)(preferences.Get()), ...edit });
+        select();
+    }
+    function toolbar(view, count) {
+        const key = "favorites-options";
+        return ui.row({ px: 10, py: 6, gap: 3, align: "center", wrap: true }, [
+            ...filters.map(filter => {
+                const label = filter === "all" ? "全部" : filter === "pinned" ? "置顶" : swatches_1.names[filter] + "色";
+                const pressed = filter === view.filter;
+                return ui.button({
+                    key: "filter-" + filter, text: `${label}  ${(0, order_1.filterEntries)(data.entries, filter).length}`,
+                    size: "small", pressed, variant: pressed ? "neutral" : "ghost-muted", onPress: () => setView({ filter }),
+                });
+            }),
+            ui.box({ grow: 1 }),
+            ui.iconButton({
+                key, label: "收藏夹选项", icon: "reply-favorites:options", size: "small", variant: "ghost-muted",
+                onPress: () => menus.open(key, { title: "收藏夹选项", width: 220, sections: [
+                        { title: "排序", items: sorts.map(([sort, title]) => ({
+                                id: sort, title, checked: view.sort === sort, icon: view.sort === sort ? "check" : "bullet-list",
+                                run: () => setView({ sort }),
+                            })) },
+                        { items: [
+                                { id: "compact", title: "紧凑视图", icon: "bullet-list", checked: view.compact,
+                                    run: () => setView({ compact: !view.compact }) },
+                                { id: "select", title: "多选", icon: "checklist", enabled: count > 0 && !selection,
+                                    run: () => select(new Map()) },
+                            ] },
+                    ] }, () => !reader),
+            }),
+        ]);
+    }
+    function toggle(item) {
+        if (!selection || !data.entries.includes(item))
+            return;
+        const next = new Map(selection);
+        if (next.get(item.id) === item.createdAt)
+            next.delete(item.id);
+        else
+            next.set(item.id, item.createdAt);
+        select(next);
+    }
+    function selectionBar(rows, theme) {
+        const current = selection;
+        const selected = rows.filter(item => current.get(item.id) === item.createdAt);
+        const full = selected.length === rows.length;
+        const disabled = !selected.length || batching;
+        const key = "favorites-colors";
+        const common = selected.every(item => item.color === selected[0].color) ? selected[0]?.color ?? null : null;
+        function showColors(show) {
+            bulkPicker = show;
+            changed.Fire();
+            Layout.Focus(show ? `${key}-${common ?? colors_1.bookmarkColors[0]}` : key);
+        }
+        async function batch(edit) {
+            if (disabled || batching || selection !== current)
+                return;
+            batching = true;
+            bulkPicker = false;
+            changed.Fire();
+            try {
+                if ("remove" in edit && !await dialog(() => Dialog.ConfirmAsync({
+                    title: "批量移除", body: `确认移除选中的 ${selected.length} 条收藏？`, confirmLabel: "移除", destructive: true,
+                })))
+                    return;
+                if (selection !== current)
+                    return;
+                const fresh = new Map((await client.list()).entries.map(item => [item.id, item.createdAt]));
+                if (selection !== current)
+                    return;
+                const entryIDs = selected.filter(item => fresh.get(item.id) === item.createdAt).map(item => item.id);
+                if (entryIDs.length)
+                    await client.batch({ entryIDs, ...edit });
+                if ("remove" in edit && selection === current)
+                    select();
+                invalidate();
+            }
+            catch {
+                ctx.services.Toast.Show({ title: "批量修改收藏失败" });
+                invalidate();
+            }
+            finally {
+                batching = false;
+                changed.Fire();
+            }
+        }
+        return ui.col({ w: "full" }, [
+            ui.row({ align: "center", gap: 3, px: 6, py: 4, wrap: true }, [
+                ui.button({ text: full ? "取消全选" : "全选", size: "small", variant: "ghost",
+                    onPress: () => select(full ? new Map() : new Map(rows.map(item => [item.id, item.createdAt]))) }),
+                ui.text(`已选 ${selected.length}`, { size: 12, color: "text-weak", grow: 1 }),
+                ui.button({ key, text: "批量着色", size: "small", disabled, onPress: () => showColors(!bulkPicker) }),
+                ui.button({ text: "批量移除", size: "small", variant: "danger", disabled, onPress: () => batch({ remove: true }) }),
+                ui.button({ text: "完成", size: "small", variant: "ghost", onPress: () => select() }),
+            ]),
+            bulkPicker && !disabled && (0, swatches_1.swatches)(ui, selected, key, common, color => batch({ color }), theme, () => showColors(false)),
+        ]);
+    }
+    async function drop(rows, target, from, placement) {
+        const view = (0, view_1.readView)(preferences.Get());
+        if (moving || selection || view.sort !== "manual" || !data.entries.includes(target))
+            return;
+        const moved = (0, order_1.moveWithin)(rows, from, target.id, placement);
+        if (moved === rows)
+            return;
+        // New entries all start at order 0. Resolve ties across the group, keeping hidden rows in their slots.
+        const peers = (0, order_1.sortEntries)(data.entries.filter(item => item.projectID === target.projectID && item.sessionID === target.sessionID && item.pinned === target.pinned), "manual");
+        const replacements = new Map(rows.map((item, i) => [item.id, moved[i]]));
+        const tied = new Set(peers.map(item => item.order)).size !== peers.length;
+        moving = true;
+        try {
+            for (const [index, slot] of peers.entries()) {
+                const item = replacements.get(slot.id) ?? slot;
+                const order = tied ? index : slot.order;
+                if (item.order !== order)
+                    await client.update({ entryID: item.id, order });
+            }
+        }
+        catch {
+            ctx.services.Toast.Show({ title: "收藏排序保存失败" });
+        }
+        finally {
+            moving = false;
+            invalidate();
+        }
+    }
     function invalidate() {
         dirty = true;
         changed.Fire();
@@ -52,6 +193,13 @@ function registerPanel(ctx, ui, client) {
             if (id !== request)
                 return;
             data = result;
+            if (selection) {
+                const visible = (0, order_1.filterEntries)(data.entries, (0, view_1.readView)(preferences.Get()).filter);
+                if (!visible.length)
+                    selection = undefined;
+                if (!visible.some(item => selection?.get(item.id) === item.createdAt))
+                    bulkPicker = false;
+            }
             if (picker && !data.entries.some(item => item.id === picker))
                 picker = undefined;
             loaded = true;
@@ -138,13 +286,17 @@ function registerPanel(ctx, ui, client) {
                             } },
                     ] },
             ],
-        }, () => !reader && data.entries.includes(item));
+        }, () => !reader && !selection && data.entries.includes(item));
     }
-    function row(item, compact, normal, hover) {
+    function row(item, compact, normal, hover, canDrag) {
+        const selected = selection?.get(item.id) === item.createdAt;
+        if (selected)
+            normal = { ...normal, surface: (0, colors_1.composite)(normal.surface, Theme.Resolve("surface-selected")) };
         const pickerOpen = picker === item.id;
         const hoverInk = item.color ? ui.hex((0, colors_1.inkFor)(item.color, hover)) : undefined;
         const content = (0, row_1.renderRow)(ui, item, {
-            compact, selected: false, canDrag: false, alive: isAlive(item), pickerOpen,
+            compact, selected, canDrag, alive: isAlive(item), pickerOpen,
+            onToggle: selection ? () => toggle(item) : undefined,
             titleColor: item.color && !pickerOpen ? ui.hex((0, colors_1.inkFor)(item.color, normal)) : hoverInk,
             hoverTitleColor: pickerOpen ? undefined : hoverInk,
             onOpen: () => open(item), onMenu: () => showMenu(item),
@@ -178,30 +330,53 @@ function registerPanel(ctx, ui, client) {
         }, expanded ? children() : []);
     }
     function list(version, mobile) {
-        const { compact } = (0, view_1.readView)(preferences.Get());
+        const view = (0, view_1.readView)(preferences.Get());
+        const { compact, sort, filter } = view;
+        const canDrag = sort === "manual" && !selection;
         const { groups, entries } = data;
+        const visible = (0, order_1.filterEntries)(entries, filter);
         const theme = { dark: Theme.IsDark(), surface: Theme.Resolve(mobile ? "bg-weak" : "bg-base") };
         const hover = { dark: theme.dark, surface: (0, colors_1.composite)(theme.surface, Theme.Resolve("surface-hover")) };
-        return ui.col({ grow: 1, minH: 0, scrollY: true, gap: 4, pad: 8 }, [
-            ...Array.from(byProject(entries), ([pid, sessions]) => {
-                const project = groups.projects[pid];
-                return group(`project-${pid}`, project?.name || project?.path || pid, () => Array.from(sessions, ([sid, rows]) => {
-                    const key = `session-${pid}-${sid}`;
-                    rows.sort((a, b) => Number(b.pinned) - Number(a.pinned));
-                    const index = picker ? rows.findIndex(item => item.id === picker) : -1;
-                    return group(key, project?.sessions[sid]?.title || sid, () => [
-                        ui.virtualList({
-                            key: key + "-list", w: "full", scrollY: false, gap: 3, count: rows.length, version,
-                            estimatedRowHeight: compact ? 30 : 68, rowKey: i => rows[i].id,
-                            scrollToIndex: index >= 0 ? index : undefined,
-                            renderRow: i => row(rows[i], compact, theme, hover),
-                        }),
-                    ]);
-                }));
-            }),
+        const projects = Array.from(byProject(visible), ([pid, sessions]) => {
+            const project = groups.projects[pid];
+            return group(`project-${pid}`, project?.name || project?.path || pid, () => Array.from(sessions, ([sid, items]) => {
+                const key = `session-${pid}-${sid}`;
+                const rows = (0, order_1.sortEntries)(items, sort);
+                const index = picker ? rows.findIndex(item => item.id === picker) : -1;
+                return group(key, project?.sessions[sid]?.title || sid, () => [
+                    ui.virtualList({
+                        key: `${key}-list-${filter}`, w: "full", scrollY: false, gap: canDrag ? 0 : 3, count: rows.length, version,
+                        estimatedRowHeight: compact ? 30 : 68, rowKey: i => rows[i].id,
+                        scrollToIndex: index >= 0 ? index : undefined,
+                        renderRow: i => {
+                            const item = rows[i];
+                            const tile = row(item, compact, theme, hover, canDrag);
+                            if (!canDrag)
+                                return tile;
+                            return ui.dropZone({
+                                key: `favorite-${item.id}-drop`, group: (0, row_1.dragGroup)(item), w: "full", pb: 3,
+                                onDrop: e => {
+                                    if (e.data && (0, view_1.readView)(preferences.Get()).filter === filter)
+                                        return drop(rows, item, e.data, e.placement);
+                                },
+                            }, [tile]);
+                        },
+                    }),
+                ]);
+            }));
+        });
+        return ui.col({ grow: 1, minH: 0 }, [
+            toolbar(view, visible.length),
+            !!selection && selectionBar(visible, theme),
+            visible.length ? ui.col({ grow: 1, minH: 0, scrollY: true, gap: 4, pad: 8 }, projects)
+                : ui.text("没有符合筛选条件的收藏", { color: "text-weak", pad: 16 }),
         ]);
     }
     ctx.AddPanel({
+        onClose() {
+            menus.close();
+            select();
+        },
         id: "favorites", title: "收藏夹", icon, width: 424,
         mobile: { kind: "drawer", title: "收藏夹", icon, order: 30 },
         render(view, props) {

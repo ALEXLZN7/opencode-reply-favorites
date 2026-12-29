@@ -80,7 +80,7 @@ async function openReader(project: boolean, session: boolean) {
   if (project && session) await main!.onPress!({} as UiEvent)
   else {
     expect(main!.onPress).toBeUndefined()
-    await ui.iconButton.mock.calls[0][0].onPress()
+    await ui.iconButton.mock.calls.find(([p]) => p.icon === "eye")![0].onPress()
   }
   render()
   expect(client.get).toHaveBeenCalledWith({ entryID: "e" })

@@ -7,6 +7,7 @@ import { swatches } from "../src/gui/swatches"
 
 function host() {
   const ui = {
+    button: vi.fn(), checkbox: vi.fn(), dragItem: vi.fn(), dropZone: vi.fn(),
     frame: vi.fn(), row: vi.fn(), box: vi.fn(), text: vi.fn(), icon: vi.fn(), hex: (s: string) => s,
     col: vi.fn(), iconButton: vi.fn(), collapsible: vi.fn(), virtualList: vi.fn(),
   }
@@ -60,6 +61,84 @@ test("menu anchors by key, disables unavailable actions, closes before running d
   valid = false
   h.row("移除").onPress()
   expect(run).toHaveBeenCalledOnce()
+})
+
+test("panel preferences, manual drop with tied orders and stale batch selection", async () => {
+  const h = host()
+  let pref = { filter: "all", sort: "newest", compact: false }
+  const save = vi.fn(value => { pref = value })
+  Object.assign(h.ctx.services.Store, { Value: () => ({ Get: () => pref, Set: save, Version: () => save.mock.calls.length }) })
+  const entries = ["a", "b"].map((id, i) => ({ id, projectID: "p", sessionID: "s", createdAt: i + 1,
+    messageID: id, preview: id, title: id, order: 0, pinned: false, color: "red" }))
+  const client = {
+    list: async () => ({ groups: { projects: {} }, entries: entries.map(e => ({ ...e })) }),
+    update: vi.fn(async ({ entryID, order }) => { entries.find(e => e.id === entryID)!.order = order }),
+    batch: vi.fn(),
+  }
+  registerPanel(h.ctx, h.lib, client as unknown as Client)
+  const render = () => h.AddPanel.mock.calls[0][0].render({ Memo: (_: string, __: string, build: () => unknown) => build() })
+  const button = (text: string) => h.ui.button.mock.calls.findLast(([p]) => p.text === text)![0]
+  const menu = (label: string) => {
+    render()
+    h.ui.iconButton.mock.calls.at(-1)![0].onPress()
+    h.render()
+    h.row(label).onPress()
+  }
+  const draw = () => {
+    render()
+    const list = h.ui.virtualList.mock.calls.at(-1)![0]
+    list.renderRow(0)
+    list.renderRow(1)
+    return list
+  }
+  render()
+  await Promise.resolve()
+  render()
+  expect(button("全部  2")).toMatchObject({ pressed: true, variant: "neutral" })
+  button("红色  2").onPress()
+  menu("紧凑视图")
+  menu("手动")
+  expect(pref).toEqual({ filter: "red", sort: "manual", compact: true })
+  const list = draw()
+  expect(list.estimatedRowHeight).toBe(30)
+  const drop = h.ui.dropZone.mock.calls[1][0]
+  expect(drop.group).toBe("fav-s-normal")
+  expect(h.ui.dragItem.mock.calls[0][0].group).toBe(drop.group)
+  await drop.onDrop({ data: list.rowKey(0), placement: "after" })
+  render()
+  await Promise.resolve()
+  expect(draw().rowKey(0)).toBe(list.rowKey(1))
+  menu("多选")
+  h.ui.dropZone.mockClear()
+  h.ui.dragItem.mockClear()
+  h.ui.iconButton.mockClear()
+  draw()
+  expect(h.ui.iconButton.mock.calls.map(([p]) => p.icon)).toEqual(["reply-favorites:options"])
+  expect(h.ui.dropZone).not.toHaveBeenCalled()
+  expect(h.ui.dragItem).not.toHaveBeenCalled()
+  h.ui.checkbox.mock.calls[0][0].onChange()
+  draw()
+  expect(h.ui.checkbox.mock.calls.slice(-2).map(([p]) => p.checked)).toEqual([true, false])
+  button("全选").onPress()
+  render()
+  button("取消全选").onPress()
+  render()
+  expect(button("批量着色").disabled).toBe(true)
+  button("全选").onPress()
+  render()
+  button("批量着色").onPress()
+  render()
+  entries[0].createdAt++
+  await h.ui.box.mock.calls.find(([p]) => p.label === "蓝色")![0].onPress()
+  expect(client.batch).toHaveBeenCalledWith({ entryIDs: ["b"], color: "blue" })
+  render()
+  await Promise.resolve()
+  render()
+  button("全选").onPress()
+  render()
+  h.Dialog.ConfirmAsync.mockImplementation(async () => { entries[1].createdAt++; return true })
+  await button("批量移除").onPress()
+  expect(client.batch).toHaveBeenLastCalledWith({ entryIDs: ["a"], remove: true })
 })
 
 function panelHost(color: string | null = "cyan") {
