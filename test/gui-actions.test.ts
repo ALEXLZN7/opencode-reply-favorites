@@ -4,7 +4,7 @@ import type { Client } from "../src/gui/client"
 import { registerPanel } from "../src/gui/panel"
 
 const message = { sessionId: "s", messageId: "m", role: "assistant" }
-const entry = { id: "e", messageID: "m" }
+const entry = { id: "e", sessionID: "s", messageID: "m" }
 
 async function host(saved = false, panel = false) {
   const AddSlot = vi.fn(), AddMenuItem = vi.fn(), AddPanel = vi.fn()
@@ -28,7 +28,7 @@ async function host(saved = false, panel = false) {
   registerActions(ctx, ui, client, signal)
   await Promise.resolve()
   const slot = AddSlot.mock.calls[0][0]
-  const button = (completed = true) => slot.render({}, { ...message, completed })
+  const button = (completed = true, sessionId = "s") => slot.render({}, { ...message, sessionId, completed })
   const menu = (id: string) => AddMenuItem.mock.calls.find(([item]) => item.id === id)![0]
   return { slot, button, menu, Show, Fire, list, add, remove, OnEvent, Connect, AddPanel }
 }
@@ -112,6 +112,48 @@ test.each([true, false])("failed write preserves state and allows retry (saved=%
   expect(h.button().label).toBe(before.label)
   await h.button().onPress()
   expect(write).toHaveBeenCalledTimes(2)
+})
+
+test("a forked session with the same message id is not favorited by its parent entry", async () => {
+  const h = await host(true)
+  const child = { ...message, sessionId: "child" }
+  expect(h.button(true, "s").label).toBe("已收藏")
+  expect(h.button(true, "child").label).toBe("收藏到收藏夹")
+  expect(h.button(true, "s").key).not.toBe(h.button(true, "child").key)
+  const add = h.menu("add-favorite"), remove = h.menu("remove-favorite")
+  expect(add.when("m", child)).toBe(true)
+  expect(remove.when("m", child)).toBe(false)
+  expect(add.when("m", message)).toBe(false)
+  expect(remove.when("m", message)).toBe(true)
+  await h.button(true, "child").onPress()
+  expect(h.add.mock.calls).toEqual([[{ sessionID: "child", messageID: "m" }]])
+  expect(h.remove).not.toHaveBeenCalled()
+})
+
+test("removing a favorited child entry targets its own entry ID and leaves the parent saved", async () => {
+  const h = await host()
+  const childEntry = { id: "e2", sessionID: "child", messageID: "m" }
+  h.list.mockResolvedValueOnce({ entries: [entry, childEntry] })
+  await h.Connect.mock.calls[0][0]()
+  expect(h.button(true, "s").label).toBe("已收藏")
+  expect(h.button(true, "child").label).toBe("已收藏")
+  await h.button(true, "child").onPress()
+  expect(h.remove.mock.calls).toEqual([[{ entryID: "e2" }]])
+  expect(h.button(true, "child").label).toBe("收藏到收藏夹")
+  expect(h.button(true, "s").label).toBe("已收藏")
+})
+
+test("in-flight writes are tracked per session and message", async () => {
+  const h = await host()
+  let finish!: (result: { entry: typeof entry }) => void
+  h.add.mockReturnValueOnce(new Promise(done => { finish = done }))
+  const parent = h.button().onPress()
+  const child = h.button(true, "child").onPress()
+  expect(h.add.mock.calls).toEqual([[{ sessionID: "s", messageID: "m" }], [{ sessionID: "child", messageID: "m" }]])
+  finish({ entry })
+  await Promise.all([parent, child])
+  expect(h.button(true, "s").label).toBe("已收藏")
+  expect(h.button(true, "child").label).toBe("已收藏")
 })
 
 test("successful action invalidates the panel list without a server event", async () => {

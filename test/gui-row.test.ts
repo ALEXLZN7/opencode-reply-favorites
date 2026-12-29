@@ -35,6 +35,12 @@ test("compact pinned row has a single unwrapped title, pin and optional grip", (
   expect(ui.dragItem).toHaveBeenCalledOnce()
 })
 
+test("the color dot paints its own swatch, not the corrected title ink", () => {
+  const ui = hostUI()
+  renderRow(ui.lib, { ...item, color: "yellow" }, { ...opts, titleColor: "#796400", hoverTitleColor: "#5f4e00", dotColor: "#f1da57" })
+  expect(ui.box).toHaveBeenCalledWith({ w: 8, h: 8, radius: 4, fill: "#f1da57" })
+})
+
 async function openReader(project: boolean, session: boolean) {
   const ui = hostUI()
   const groups = { projects: { p: { name: "项目", alive: project, sessions: { s: { title: "会话", alive: session } } } } }
@@ -101,6 +107,14 @@ test.each([[false, true], [true, false], [true, true]])("group alive %s/%s contr
   render()
   expect(ui.virtualList).toHaveBeenCalledTimes(2)
   expect(client.list).toHaveBeenCalledOnce()
+})
+
+test("reader copy failure shows a toast instead of throwing out of the button", async () => {
+  const { button, CopyText, Show } = await openReader(true, true)
+  CopyText.mockImplementationOnce(() => { throw new Error("clipboard unavailable") })
+  expect(() => button("复制").onPress()).not.toThrow()
+  expect(CopyText).toHaveBeenCalledWith("**全文**")
+  expect(Show.mock.calls).toEqual([[{ title: "复制收藏失败" }]])
 })
 
 test("RPC deletion stops a pending jump even if Timeline caches the target", async () => {

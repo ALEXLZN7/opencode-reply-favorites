@@ -3,6 +3,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.registerActions = registerActions;
 const bookmark = "reply-favorites:bookmark";
 const filled = "reply-favorites:bookmark-filled";
+// Spec §5: the dedupe key is sessionID + messageID; a forked session is a separate session.
+function keyOf(sessionId, messageId) {
+    return sessionId + "\0" + messageId;
+}
 function registerActions(ctx, ui, client, signal) {
     const { Server, Toast } = ctx.services;
     const changed = ctx.CreateSignal();
@@ -17,13 +21,13 @@ function registerActions(ctx, ui, client, signal) {
             const { entries } = await client.list();
             if (writes !== current)
                 return;
-            const next = new Map(entries.map(item => [item.messageID, item.id]));
-            for (const id of current) {
-                const saved = favorites.get(id);
+            const next = new Map(entries.map(item => [keyOf(item.sessionID, item.messageID), item.id]));
+            for (const key of current) {
+                const saved = favorites.get(key);
                 if (saved)
-                    next.set(id, saved);
+                    next.set(key, saved);
                 else
-                    next.delete(id);
+                    next.delete(key);
             }
             favorites = next;
             changed.Fire();
@@ -39,18 +43,19 @@ function registerActions(ctx, ui, client, signal) {
     Server.OnEvent("rpc.reply-favorites.").Connect(refresh);
     void refresh();
     async function write(sessionID, messageID, remove) {
-        const entryID = favorites.get(messageID);
-        if (pending.has(messageID) || remove !== !!entryID)
+        const key = keyOf(sessionID, messageID);
+        const entryID = favorites.get(key);
+        if (pending.has(key) || remove !== !!entryID)
             return;
-        pending.add(messageID);
+        pending.add(key);
         try {
             if (entryID) {
                 await client.remove({ entryID });
-                favorites.delete(messageID);
+                favorites.delete(key);
             }
             else {
                 const { entry } = await client.add({ sessionID, messageID });
-                favorites.set(messageID, entry.id);
+                favorites.set(key, entry.id);
             }
         }
         catch {
@@ -58,9 +63,9 @@ function registerActions(ctx, ui, client, signal) {
             return;
         }
         finally {
-            pending.delete(messageID);
+            pending.delete(key);
         }
-        writes?.add(messageID);
+        writes?.add(key);
         changed.Fire();
         signal.Fire();
     }
@@ -70,9 +75,9 @@ function registerActions(ctx, ui, client, signal) {
             if (!sessionId || !messageId)
                 return null;
             changed.Version();
-            const saved = favorites.has(messageId);
+            const saved = favorites.has(keyOf(sessionId, messageId));
             return ui.iconButton({
-                key: "favorite-" + messageId, label: saved ? "已收藏" : "收藏到收藏夹",
+                key: "favorite-" + sessionId + "-" + messageId, label: saved ? "已收藏" : "收藏到收藏夹",
                 icon: saved ? filled : bookmark, size: "small", variant: "ghost-muted",
                 disabled: completed === false,
                 onPress: completed === false ? undefined : () => write(sessionId, messageId, saved),
@@ -83,7 +88,7 @@ function registerActions(ctx, ui, client, signal) {
         ctx.AddMenuItem({
             menu: "session.message", id: remove ? "remove-favorite" : "add-favorite",
             title: remove ? "移除收藏" : "收藏到收藏夹", icon: remove ? filled : bookmark,
-            when: (_, m) => m?.role === "assistant" && favorites.has(m.messageId) === remove,
+            when: (_, m) => m?.role === "assistant" && favorites.has(keyOf(m.sessionId, m.messageId)) === remove,
             run: (_, m) => {
                 if (m?.role === "assistant")
                     return write(m.sessionId, m.messageId, remove);

@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest"
 import { registerMenus } from "../src/gui/menus"
 import { registerPanel } from "../src/gui/panel"
 import type { Client } from "../src/gui/client"
-import { inkFor } from "../src/gui/colors"
+import { inkFor, palette } from "../src/gui/colors"
 import { swatches } from "../src/gui/swatches"
 
 function host() {
@@ -344,15 +344,21 @@ test("hover uses composited ink and expanded picker paints the overlay only once
   const h = panelHost("yellow")
   h.ctx.services.Theme.IsDark = () => false
   h.ctx.services.Theme.Resolve = token => token === "surface-hover" ? "#0000000a" : "#e4e4e4ff"
+  const dot = () => h.ui.box.mock.calls.filter(([p]) => p.w === 8 && p.h === 8).at(-1)![0].fill
   await h.draw()
   const hover = inkFor("yellow", { dark: false, surface: "#dbdbdb" })
   expect(h.ui.text.mock.calls[0][1]).toMatchObject({ color: "#796400", hoverGroupColor: hover })
   expect(h.ui.row.mock.calls.at(-1)![0]).toMatchObject({ hoverGroup: true, hover: "surface-hover" })
+  // The dot shows the light-theme palette swatch, away from the surface-corrected title ink.
+  expect(dot()).toBe(palette.yellow[1])
+  expect(hover).not.toBe(palette.yellow[1])
   await h.press("颜色")
   await h.draw()
   expect(h.ui.col.mock.calls.at(-1)![0].fill).toBe("surface-hover")
   expect(h.ui.row.mock.calls.at(-1)![0].hover).toBeUndefined()
   expect(h.ui.text.mock.calls[0][1].color).toBe(hover)
+  // Hover ink changes the title but never the dot.
+  expect(dot()).toBe(palette.yellow[1])
   expect(h.ui.box.mock.calls.some(([p]) => p.w === 16 && p.fill === hover)).toBe(true)
 })
 

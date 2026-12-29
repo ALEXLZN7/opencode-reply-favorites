@@ -24,7 +24,7 @@ function renderRow(ui, item, opts) {
             key: key + "-grip", group: dragGroup(item), data: item.id, cursor: "grab", pad: 3,
         }, [ui.icon("reply-favorites:grip", { size: 15, color: "icon-weak" })]),
         item.pinned && ui.icon("reply-favorites:pushpin", { size: 16, color: "icon-weak" }),
-        opts.titleColor && ui.box({ w: 8, h: 8, radius: 4, fill: opts.titleColor }),
+        opts.dotColor && ui.box({ w: 8, h: 8, radius: 4, fill: opts.dotColor }),
         ui.col({
             key: key + "-open", grow: 1, shrink: true, minW: 0, minH: compact ? 24 : 48,
             justify: "center", gap: 3, role: "button", label: title, disabled, focusable: !disabled,

@@ -303,6 +303,7 @@ function registerPanel(ctx, ui, client) {
             onToggle: selection ? () => toggle(item) : undefined,
             titleColor: item.color && !pickerOpen ? ui.hex((0, colors_1.inkFor)(item.color, normal)) : hoverInk,
             hoverTitleColor: pickerOpen ? undefined : hoverInk,
+            dotColor: item.color ? ui.hex(colors_1.palette[item.color][normal.dark ? 0 : 1]) : undefined,
             onOpen: () => open(item), onMenu: () => showMenu(item),
         });
         if (!pickerOpen)

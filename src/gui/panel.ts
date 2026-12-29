@@ -1,5 +1,5 @@
 import type { Client } from "./client"
-import { bookmarkColors, composite, inkFor, type Surface } from "./colors"
+import { bookmarkColors, composite, inkFor, palette, type Surface } from "./colors"
 import { registerMenus } from "./menus"
 import { filterEntries, moveWithin, sortEntries } from "./order"
 import { renderReader, type Reader } from "./reader"
@@ -288,6 +288,7 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
       onToggle: selection ? () => toggle(item) : undefined,
       titleColor: item.color && !pickerOpen ? ui.hex(inkFor(item.color, normal)) : hoverInk,
       hoverTitleColor: pickerOpen ? undefined : hoverInk,
+      dotColor: item.color ? ui.hex(palette[item.color][normal.dark ? 0 : 1]) : undefined,
       onOpen: () => open(item), onMenu: () => showMenu(item),
     })
     if (!pickerOpen) return content
