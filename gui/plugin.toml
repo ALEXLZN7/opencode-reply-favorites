@@ -1,6 +1,6 @@
 id = "reply-favorites"
 name = "收藏夹"
-version = "0.1.0"
+version = "1.0.0"
 contract = "1.23"
 capabilities = ["server-rpc"]
 entry = "init.js"

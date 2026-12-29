@@ -1,3 +1,4 @@
+// Palette from TrogloClanker/opencode-bookmarks (MIT); see THIRD-PARTY-NOTICES.txt.
 import type { EntryColor } from "./types"
 
 export const bookmarkColors = ["red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"] as const

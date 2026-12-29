@@ -22,7 +22,7 @@ function fixture(onEmit?: () => void) {
   }
   let serial = 0, emits = 0, reads = 0
   const project = { id: "p", canonical: "/work/example" }
-  const make = () => createService({
+  const make = (compacted = false) => createService({
     store, now: () => 10, newId: () => String(++serial),
     emit: () => { emits++; return onEmit?.() },
     live: async () => ({ projects: [project], sessions: [] }),
@@ -30,7 +30,7 @@ function fixture(onEmit?: () => void) {
       reads++
       return {
         projectID: "p", project, title: "Original",
-        messages: ["a", "b", "c", "pending", "huge", "user"].map(id => ({
+        messages: (compacted ? ["summary"] : ["a", "b", "c", "pending", "huge", "user"]).map(id => ({
           id, type: id === "user" ? "user" : "assistant",
           time: id === "pending" ? {} : { completed: 1 },
           content: [{ type: "text", text: id === "huge" ? "x".repeat(2100000) : "First\n  " + id.repeat(200) }],
@@ -65,6 +65,14 @@ test.each([["pending", "not_completed"], ["huge", "too_large"], ["user", "not_as
     expect(emits()).toBe(0)
   },
 )
+
+test("a saved reply survives a compacted context containing only a summary", async () => {
+  const { service, make, reads } = fixture()
+  const { entry } = await service.add(input)
+  const after = make(true)
+  expect((await after.get({ entryID: entry.id })).entry).toEqual(entry)
+  expect(reads()).toBe(1)
+})
 
 test("metadata edits preserve exact snapshot bytes", async () => {
   const { service, emits } = fixture()
