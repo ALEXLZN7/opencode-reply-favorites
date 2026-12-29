@@ -11,15 +11,20 @@ const assistant = {
   content: [text],
 }
 
-function snapshot(message: unknown, messageID = input.messageID) {
-  return buildEntry({ ...input, messageID }, {
+async function snapshot(message: unknown, messageID = input.messageID, expectedCalls = 0) {
+  let ids = 0
+  let times = 0
+  const result = await buildEntry({ ...input, messageID }, {
     read: async sessionID => {
       expect(sessionID).toBe("session")
       return { messages: [user, message], projectID: "session-project" }
     },
-    now: () => 30,
-    newId: () => "favorite",
+    now: () => { times++; return 30 },
+    newId: () => { ids++; return "favorite" },
   })
+  expect(ids).toBe(result.ok ? 1 : expectedCalls)
+  expect(times).toBe(result.ok ? 1 : expectedCalls)
+  return result
 }
 
 test("copies all supported parts in order and joins only text, with fresh entry defaults", async () => {
@@ -68,11 +73,33 @@ for (const content of [[{ type: "reasoning", text: "only" }], [text, { type: "te
   })
 }
 
-test("allows exactly 2 MB of serialized parts and rejects one more character without an entry", async () => {
+test("counts UTF-8 bytes of the entire entry including metadata at the 2 MiB boundary", async () => {
   const tool = { type: "tool", state: { output: "" } }
   const content = [tool, text]
-  tool.state.output = "中".repeat(2 * 1024 * 1024 - JSON.stringify(content).length)
-  expect((await snapshot({ ...assistant, content })).ok).toBe(true)
+  const message = { ...assistant, content, model: { id: "模型", providerID: "p" } }
+  const entry = {
+    ...input, id: "favorite", createdAt: 30, projectID: "session-project", model: "模型", provider: "p",
+    parts: content, text: "first", title: null, pinned: false, color: null, order: 0,
+  }
+  const remaining = 2 * 1024 * 1024 - Buffer.byteLength(JSON.stringify(entry), "utf8")
+  tool.state.output = "中".repeat(Math.floor(remaining / 3)) + "x".repeat(remaining % 3)
+  expect((await snapshot(message)).ok).toBe(true)
   tool.state.output += "x"
-  expect(await snapshot({ ...assistant, content })).toEqual({ ok: false, error: { kind: "too_large" } })
+  const result = await snapshot(message, input.messageID, 1)
+  expect(result.ok).toBe(false)
+  expect(result).toEqual({ ok: false, error: { kind: "too_large" } })
+})
+
+test("rejects oversized Chinese tool output before requesting identity or time", async () => {
+  const content = [{ type: "tool", state: { output: "中".repeat(800_000) } }, text]
+  const result = await snapshot({ ...assistant, content })
+  expect(result.ok).toBe(false)
+  expect(result).toEqual({ ok: false, error: { kind: "too_large" } })
+})
+
+test("counts text stored both in parts and in the preview before requesting identity or time", async () => {
+  const content = [{ type: "text", text: "x".repeat(1024 * 1024) }]
+  const result = await snapshot({ ...assistant, content })
+  expect(result.ok).toBe(false)
+  expect(result).toEqual({ ok: false, error: { kind: "too_large" } })
 })

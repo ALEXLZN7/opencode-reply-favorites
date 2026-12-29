@@ -6,10 +6,15 @@ export type SnapshotError =
   | { kind: "not_completed" }
   | { kind: "too_large" }
 
+/**
+ * Return the session's messages and projectID. The caller must supply
+ * ctx.location.project.id when the session metadata lacks projectID.
+ */
 export interface MessageReader {
-  /** Resolve projectID from session metadata, falling back to ctx.location.project.id. */
   (sessionID: string): Promise<{ messages: unknown[]; projectID: string }>
 }
+
+const maxEntryBytes = 2 * 1024 * 1024
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null
@@ -35,16 +40,14 @@ export async function buildEntry(
     return { ok: false, error: { kind: "not_completed" } }
   }
 
-  const serialized = JSON.stringify(parts)
-  if (serialized.length > 2 * 1024 * 1024) return { ok: false, error: { kind: "too_large" } }
-
+  // Use the shortest possible generated fields to reject oversized input without allocating an ID.
   const entry: Entry = {
-    id: deps.newId(),
+    id: "",
     projectID: typeof message.projectID === "string" ? message.projectID : projectID,
     sessionID: input.sessionID,
     messageID: input.messageID,
-    createdAt: deps.now(),
-    parts: JSON.parse(serialized),
+    createdAt: 0,
+    parts,
     text: texts.join("\n\n"),
     title: null,
     pinned: false,
@@ -63,5 +66,14 @@ export async function buildEntry(
       if (typeof count === "number") entry.tokens[key] = count
     }
   }
-  return { ok: true, entry }
+  if (Buffer.byteLength(JSON.stringify(entry), "utf8") > maxEntryBytes) {
+    return { ok: false, error: { kind: "too_large" } }
+  }
+  entry.id = deps.newId()
+  entry.createdAt = deps.now()
+  const serialized = JSON.stringify(entry)
+  if (Buffer.byteLength(serialized, "utf8") > maxEntryBytes) {
+    return { ok: false, error: { kind: "too_large" } }
+  }
+  return { ok: true, entry: JSON.parse(serialized) }
 }
