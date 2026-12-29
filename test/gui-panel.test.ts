@@ -22,7 +22,7 @@ test("panel distinguishes loading from empty and caches each revision", async ()
   }
   const AddPanel = vi.fn<(spec: PanelSpec) => void>()
   const ctx = {
-    AddPanel, services: { Server, Store: { Value } },
+    AddPanel, AddPopover: vi.fn(), services: { Server, Store: { Value } },
     CreateSignal: () => ({ Version: () => revision, Fire: () => { revision++ } }),
   }
   registerPanel(ctx as unknown as WindowContext, ui as unknown as UiLibrary, createClient(Server as unknown as ServerService))

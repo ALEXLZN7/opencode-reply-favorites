@@ -1,6 +1,9 @@
 import type { Client } from "./client"
+import { bookmarkColors, inkFor, type Surface } from "./colors"
+import { registerMenus } from "./menus"
 import { renderReader, type Reader } from "./reader"
-import { renderRow } from "./row"
+import { optionsKey, renderRow } from "./row"
+import { swatches } from "./swatches"
 import type { EntrySummary, Groups } from "./types"
 import { defaultView, readView } from "./view"
 
@@ -24,7 +27,8 @@ function sourceAlive(groups: Groups, item: EntrySummary) {
 }
 
 export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client) {
-  const { Server, Store } = ctx.services
+  const { Server, Store, Theme, Dialog, Layout } = ctx.services
+  const menus = registerMenus(ctx, ui)
   const preferences = Store.Value("view", defaultView)
   const changed = ctx.CreateSignal()
   const collapsed = new Set<string>()
@@ -36,11 +40,14 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
   let opening = 0
   let dirty = true
   let failed = false
+  let picker: string | undefined
 
-  Server.OnEvent("rpc.reply-favorites.").Connect(() => {
+  function invalidate() {
     dirty = true
     changed.Fire()
-  })
+  }
+  Server.OnEvent("rpc.reply-favorites.").Connect(invalidate)
+  Theme?.Changed?.Connect(() => changed.Fire())
 
   async function refresh() {
     dirty = false
@@ -49,6 +56,7 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
       const result = await client.list()
       if (id !== request) return
       data = result
+      if (picker && !data.entries.some(item => item.id === picker)) picker = undefined
       loaded = true
       failed = false
     } catch {
@@ -63,11 +71,83 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
     try {
       const { entry } = await client.get({ entryID: item.id })
       if (id !== opening) return
+      picker = undefined
       reader = { item, text: entry.text }
       changed.Fire()
     } catch {
       if (id === opening) ctx.services.Toast.Show({ title: "无法读取收藏内容" })
     }
+  }
+
+  async function write(operation: () => Promise<unknown>) {
+    try {
+      await operation()
+      invalidate()
+    } catch {
+      ctx.services.Toast.Show({ title: "修改收藏失败" })
+    }
+  }
+
+  function showMenu(item: EntrySummary) {
+    const entryID = item.id
+    const key = optionsKey(item)
+    menus.open(key, {
+      title: "收藏操作", width: 204, sections: [
+        { items: [
+          { id: "view", title: "查看全文", icon: "eye", run: () => open(item) },
+          { id: "copy", title: "复制", icon: "copy", async run() {
+            try {
+              const { entry } = await client.get({ entryID })
+              ctx.services.System.CopyText(entry.text)
+            } catch {
+              ctx.services.Toast.Show({ title: "复制收藏失败" })
+            }
+          } },
+          { id: "pin", title: item.pinned ? "取消置顶" : "置顶", icon: "reply-favorites:pushpin",
+            run: () => write(() => client.update({ entryID, pinned: !item.pinned })) },
+          { id: "rename", title: "改名", icon: "pencil-line", async run() {
+            const title = await Dialog.PromptAsync({
+              title: "改名", initial: item.title ?? "", placeholder: item.preview, confirmLabel: "保存",
+            })
+            if (title !== null) await write(() => client.update({ entryID, title: title.trim() || null }))
+          } },
+          { id: "color", title: "颜色", icon: "outline-text", run() {
+            picker = picker === entryID ? undefined : entryID
+            changed.Fire()
+            Layout.Focus(picker ? `${key}-${item.color ?? bookmarkColors[0]}` : key)
+          } },
+        ] },
+        { items: [
+          { id: "remove", title: "移除", icon: "trash", danger: true, async run() {
+            const confirmed = await Dialog.ConfirmAsync({
+              title: "移除收藏", body: `确定移除“${item.title || item.preview}”吗？`, confirmLabel: "移除", destructive: true,
+            })
+            if (confirmed) await write(() => client.remove({ entryID }))
+          } },
+        ] },
+      ],
+    }, () => !reader && data.entries.includes(item))
+  }
+
+  function row(item: EntrySummary, compact: boolean, theme: Surface) {
+    const content = renderRow(ui, item, {
+      compact, selected: false, canDrag: false, alive: isAlive(item),
+      titleColor: item.color ? ui.hex(inkFor(item.color, theme)) : undefined,
+      onOpen: () => open(item), onMenu: () => showMenu(item),
+    })
+    if (picker !== item.id) return content
+    const key = optionsKey(item)
+    function cancel() {
+      picker = undefined
+      changed.Fire()
+      Layout.Focus(key)
+    }
+    return ui.col({ w: "full", radius: 8, fill: "surface-hover" }, [
+      content, swatches(ui, [item], key, item.color, color => {
+        cancel()
+        return write(() => client.update({ entryID: item.id, color }))
+      }, theme, cancel),
+    ])
   }
 
   function group(key: string, title: string, children: () => UiNode[]) {
@@ -82,26 +162,24 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
     }, expanded ? children() : [])
   }
 
-  function list(version: string) {
+  function list(version: string, mobile: boolean) {
     const { compact } = readView(preferences.Get())
     const { groups, entries } = data
+    const theme = { dark: Theme.IsDark(), surface: Theme.Resolve(mobile ? "bg-weak" : "bg-base") }
     return ui.col({ grow: 1, minH: 0, scrollY: true, gap: 4, pad: 8 }, [
       ...Array.from(byProject(entries), ([pid, sessions]) => {
         const project = groups.projects[pid]
         return group(`project-${pid}`, project?.name || project?.path || pid, () =>
           Array.from(sessions, ([sid, rows]) => {
             const key = `session-${pid}-${sid}`
+            rows.sort((a, b) => Number(b.pinned) - Number(a.pinned))
+            const index = picker ? rows.findIndex(item => item.id === picker) : -1
             return group(key, project?.sessions[sid]?.title || sid, () => [
               ui.virtualList({
                 key: key + "-list", w: "full", scrollY: false, gap: 3, count: rows.length, version,
                 estimatedRowHeight: compact ? 30 : 68, rowKey: i => rows[i].id,
-                renderRow(i) {
-                  const item = rows[i]
-                  return renderRow(ui, item, {
-                    compact, selected: false, canDrag: false, alive: sourceAlive(groups, item),
-                    onOpen: () => open(item), menuDisabled: true, onMenu: () => {},
-                  })
-                },
+                scrollToIndex: index >= 0 ? index : undefined,
+                renderRow: i => row(rows[i], compact, theme),
               }),
             ])
           }))
@@ -112,8 +190,9 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
   ctx.AddPanel({
     id: "favorites", title: "收藏夹", icon, width: 424,
     mobile: { kind: "drawer", title: "收藏夹", icon, order: 30 },
-    render(view) {
-      const version = `${changed.Version()}/${preferences.Version()}`
+    render(view, props) {
+      const mobile = props?.placement === "mobile"
+      const version = `${changed.Version()}/${preferences.Version()}/${mobile}`
       return view.Memo("favorites", version, () => {
         if (dirty) void refresh()
         if (reader) return renderReader(ctx, ui, reader, isAlive, () => {
@@ -126,7 +205,7 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
           ]),
           ui.box({ w: "full", h: 1, fill: "border-weak" }),
           failed && ui.button({ text: "加载失败，重试", onPress: refresh }),
-          data.entries.length ? list(version) : !failed && ui.col({ grow: 1, center: true, gap: 8, pad: 16 }, [
+          data.entries.length ? list(version, mobile) : !failed && ui.col({ grow: 1, center: true, gap: 8, pad: 16 }, [
             ui.icon(icon, { size: 20, color: "icon-weak" }),
             ui.text(loaded ? "还没有收藏的回复" : "加载中…", { color: "text-weak" }),
           ]),

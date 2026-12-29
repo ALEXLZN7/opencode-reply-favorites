@@ -50,9 +50,10 @@ async function openReader(project: boolean, session: boolean) {
   const Show = vi.fn()
   let version = 0
   const ctx = {
-    AddPanel, CreateSignal: () => ({ Version: () => version, Fire: () => { version++ } }),
+    AddPanel, AddPopover: vi.fn(), CreateSignal: () => ({ Version: () => version, Fire: () => { version++ } }),
     services: {
       Store: { Value: () => ({ Get: () => defaultView, Version: () => 0 }) },
+      Theme: { IsDark: () => true, Resolve: () => "#161616ff" },
       Server: { OnEvent: () => ({ Connect }) }, System: { CopyText },
       Timeline: { ScrollToMessage, Turns }, Toast: { Show },
     },
