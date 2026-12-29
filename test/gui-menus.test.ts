@@ -63,17 +63,24 @@ test("menu anchors by key, disables unavailable actions, closes before running d
   expect(run).toHaveBeenCalledOnce()
 })
 
-test("panel preferences, manual drop with tied orders and stale batch selection", async () => {
+async function listHost(tied = false) {
   const h = host()
   let pref = { filter: "all", sort: "newest", compact: false }
   const save = vi.fn(value => { pref = value })
   Object.assign(h.ctx.services.Store, { Value: () => ({ Get: () => pref, Set: save, Version: () => save.mock.calls.length }) })
-  const entries = ["a", "b"].map((id, i) => ({ id, projectID: "p", sessionID: "s", createdAt: i + 1,
-    messageID: id, preview: id, title: id, order: 0, pinned: false, color: "red" }))
+  const entries = ["a", "b", "c"].map((id, i) => ({ id, projectID: "p", sessionID: "s", createdAt: i + 1,
+    messageID: id, preview: id, title: id, order: tied ? 0 : i, pinned: false, color: id === "c" ? "green" : "red" }))
   const client = {
-    list: async () => ({ groups: { projects: {} }, entries: entries.map(e => ({ ...e })) }),
+    list: vi.fn(async () => ({ groups: { projects: {} }, entries: entries.map(e => ({ ...e })) })),
     update: vi.fn(async ({ entryID, order }) => { entries.find(e => e.id === entryID)!.order = order }),
-    batch: vi.fn(),
+    batch: vi.fn(async ({ entryIDs, color, remove }) => {
+      for (const id of entryIDs) {
+        const index = entries.findIndex(e => e.id === id)
+        if (index < 0) continue
+        if (remove) entries.splice(index, 1)
+        else entries[index].color = color
+      }
+    }),
   }
   registerPanel(h.ctx, h.lib, client as unknown as Client)
   const render = () => h.AddPanel.mock.calls[0][0].render({ Memo: (_: string, __: string, build: () => unknown) => build() })
@@ -87,19 +94,43 @@ test("panel preferences, manual drop with tied orders and stale batch selection"
   const draw = () => {
     render()
     const list = h.ui.virtualList.mock.calls.at(-1)![0]
-    list.renderRow(0)
-    list.renderRow(1)
+    for (let i = 0; i < list.count; i++) list.renderRow(i)
     return list
   }
   render()
   await Promise.resolve()
   render()
-  expect(button("全部  2")).toMatchObject({ pressed: true, variant: "neutral" })
+  function selectAll() {
+    menu("多选")
+    render()
+    button("全选").onPress()
+    render()
+  }
+  function blue() {
+    button("批量着色").onPress()
+    render()
+    return h.ui.box.mock.calls.findLast(([p]) => p.label === "蓝色")![0].onPress()
+  }
+  async function settle() {
+    render()
+    await Promise.resolve()
+    h.ui.checkbox.mockClear()
+    h.ui.button.mockClear()
+    return draw()
+  }
+  return { ...h, entries, client, render, draw, menu, button, selectAll, blue, settle, pref: () => pref }
+}
+
+test("panel preferences, manual drop with tied orders and selection controls", async () => {
+  const h = await listHost(true)
+  const { button, menu, pref, draw, render } = h
+  expect(button("全部  3")).toMatchObject({ pressed: true, variant: "neutral" })
   button("红色  2").onPress()
   menu("紧凑视图")
   menu("手动")
-  expect(pref).toEqual({ filter: "red", sort: "manual", compact: true })
+  expect(pref()).toEqual({ filter: "red", sort: "manual", compact: true })
   const list = draw()
+  expect(list.count).toBe(2)
   expect(list.estimatedRowHeight).toBe(30)
   const drop = h.ui.dropZone.mock.calls[1][0]
   expect(drop.group).toBe("fav-s-normal")
@@ -124,21 +155,62 @@ test("panel preferences, manual drop with tied orders and stale batch selection"
   button("取消全选").onPress()
   render()
   expect(button("批量着色").disabled).toBe(true)
-  button("全选").onPress()
-  render()
-  button("批量着色").onPress()
-  render()
-  entries[0].createdAt++
-  await h.ui.box.mock.calls.find(([p]) => p.label === "蓝色")![0].onPress()
-  expect(client.batch).toHaveBeenCalledWith({ entryIDs: ["b"], color: "blue" })
-  render()
-  await Promise.resolve()
-  render()
-  button("全选").onPress()
-  render()
-  h.Dialog.ConfirmAsync.mockImplementation(async () => { entries[1].createdAt++; return true })
-  await button("批量移除").onPress()
-  expect(client.batch).toHaveBeenLastCalledWith({ entryIDs: ["a"], remove: true })
+})
+
+test("bulk color skips replaced rows and exits selection even when colored rows stay visible", async () => {
+  const h = await listHost()
+  h.selectAll()
+  h.entries[0].createdAt++
+  await h.blue()
+  const list = await h.settle()
+  expect(h.client.batch).toHaveBeenCalledWith({ entryIDs: ["b", "c"], color: "blue" })
+  expect(h.button("蓝色  2")).toBeDefined()
+  expect(list.count).toBe(3)
+  expect(h.client.list).toHaveBeenCalledTimes(3)
+  expect(h.Show).not.toHaveBeenCalled()
+  expect(h.ui.checkbox).not.toHaveBeenCalled()
+})
+
+test("filtered removal skips hidden colors and entries replaced during confirmation", async () => {
+  const h = await listHost()
+  h.button("红色  2").onPress()
+  h.selectAll()
+  h.Dialog.ConfirmAsync.mockImplementation(async () => { h.entries[1].createdAt++; return true })
+  await h.button("批量移除").onPress()
+  const list = await h.settle()
+  expect(h.client.batch).toHaveBeenCalledWith({ entryIDs: ["a"], remove: true })
+  expect(h.entries.map(e => e.id)).toEqual(["b", "c"])
+  expect(list.count).toBe(1)
+  expect(list.rowKey(0)).toBe("b")
+  expect(h.ui.checkbox).not.toHaveBeenCalled()
+  expect(h.client.list).toHaveBeenCalledTimes(3)
+})
+
+test.each(["批量着色", "批量移除"])("%s rejection keeps selection and only reads for preflight", async action => {
+  const h = await listHost()
+  h.selectAll()
+  h.Dialog.ConfirmAsync.mockResolvedValue(true)
+  h.client.batch.mockRejectedValueOnce(new Error("offline"))
+  await (action === "批量着色" ? h.blue() : h.button(action).onPress())
+  await h.settle()
+  expect(h.Show.mock.calls).toEqual([[{ title: "批量修改收藏失败" }]])
+  expect(h.ui.checkbox.mock.calls.map(([p]) => p.checked)).toEqual([true, true, true])
+  expect(h.button(action).disabled).toBe(false)
+  expect(h.client.list).toHaveBeenCalledTimes(2)
+})
+
+test.each([1, 2])("manual order write %i fails: only partial writes need resync", async failure => {
+  const h = await listHost()
+  h.menu("手动")
+  h.draw()
+  if (failure === 2) h.client.update.mockImplementationOnce(h.client.update.getMockImplementation()!)
+  h.client.update.mockRejectedValueOnce(new Error("offline"))
+  await h.ui.dropZone.mock.calls[2][0].onDrop({ data: "a", placement: "after" })
+  const list = await h.settle()
+  expect(h.client.update).toHaveBeenCalledTimes(failure)
+  expect(h.client.list).toHaveBeenCalledTimes(failure === 1 ? 1 : 2)
+  expect([0, 1, 2].map(i => list.rowKey(i))).toEqual(failure === 1 ? ["a", "b", "c"] : ["b", "a", "c"])
+  expect(h.Show.mock.calls).toEqual([[{ title: failure === 1 ? "收藏排序保存失败" : "收藏排序可能只保存了一部分" }]])
 })
 
 function panelHost(color: string | null = "cyan") {

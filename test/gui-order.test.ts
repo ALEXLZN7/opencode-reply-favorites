@@ -28,6 +28,7 @@ test("placements only permute matching slots", () => {
   expect(moveWithin(items, "c", "a", "after")).toEqual([a, c, pin, b])
   expect(moveWithin(items, "a", "c", "inside")).toEqual([b, c, pin, a])
   expect(moveWithin([a, other, b], "b", "a", "inside")).toEqual([b, other, a])
-  expect(moveWithin(items, "a", "pin", "after")).toEqual(items)
-  expect(moveWithin([a, other], "a", "other", "inside")).toEqual([a, other])
+  expect(moveWithin(items, "a", "pin", "after")).toBe(items)
+  const sessions = [a, other]
+  expect(moveWithin(sessions, "a", "other", "inside")).toBe(sessions)
 })

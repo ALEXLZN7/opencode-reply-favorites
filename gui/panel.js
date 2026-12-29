@@ -126,13 +126,12 @@ function registerPanel(ctx, ui, client) {
                 const entryIDs = selected.filter(item => fresh.get(item.id) === item.createdAt).map(item => item.id);
                 if (entryIDs.length)
                     await client.batch({ entryIDs, ...edit });
-                if ("remove" in edit && selection === current)
+                if (selection === current)
                     select();
                 invalidate();
             }
             catch {
                 ctx.services.Toast.Show({ title: "批量修改收藏失败" });
-                invalidate();
             }
             finally {
                 batching = false;
@@ -162,22 +161,27 @@ function registerPanel(ctx, ui, client) {
         const peers = (0, order_1.sortEntries)(data.entries.filter(item => item.projectID === target.projectID && item.sessionID === target.sessionID && item.pinned === target.pinned), "manual");
         const replacements = new Map(rows.map((item, i) => [item.id, moved[i]]));
         const tied = new Set(peers.map(item => item.order)).size !== peers.length;
+        let written = 0;
         moving = true;
         try {
             for (const [index, slot] of peers.entries()) {
                 const item = replacements.get(slot.id) ?? slot;
                 const order = tied ? index : slot.order;
-                if (item.order !== order)
-                    await client.update({ entryID: item.id, order });
+                if (item.order === order)
+                    continue;
+                await client.update({ entryID: item.id, order });
+                written++;
             }
         }
         catch {
-            ctx.services.Toast.Show({ title: "收藏排序保存失败" });
+            ctx.services.Toast.Show({ title: written ? "收藏排序可能只保存了一部分" : "收藏排序保存失败" });
+            if (!written)
+                return;
         }
         finally {
             moving = false;
-            invalidate();
         }
+        invalidate();
     }
     function invalidate() {
         dirty = true;
