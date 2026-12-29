@@ -3,10 +3,12 @@ import type { Entry, Groups } from "../src/gui/types"
 import { createService } from "../src/server/service"
 import type { FavoritesStore } from "../src/server/store/types"
 import { applySessionRenamed } from "../src/server/groups"
+import plugin from "../src/server/index"
+import type { handlers, ReplyFavorites } from "../src/server/rpc"
 
 const input = { sessionID: "s", messageID: "a" }
 
-function fixture() {
+function fixture(onEmit?: () => void) {
   const entries = new Map<string, Entry>()
   let groups: Groups = { projects: {} }
   const store: FavoritesStore = {
@@ -22,7 +24,7 @@ function fixture() {
   const project = { id: "p", canonical: "/work/example" }
   const make = () => createService({
     store, now: () => 10, newId: () => String(++serial),
-    emit: () => { emits++ },
+    emit: () => { emits++; return onEmit?.() },
     live: async () => ({ projects: [project], sessions: [] }),
     read: async () => {
       reads++
@@ -113,4 +115,91 @@ test("unrelated events do not trigger writes, renames survive concurrent adds", 
   await Promise.all([make().add({ ...input, messageID: "b" }), rename("s")])
   expect((await service.list()).groups.projects.p?.sessions.s?.title).toBe("Renamed")
   expect(emits()).toBe(3)
+})
+
+test.each([false, true])("partial batch notifies once and preserves storage error (emit fails: %s)", async failEmit => {
+  let batching = false
+  const { service, store, emits } = fixture(async () => {
+    if (batching && failEmit) throw new Error("notification failed")
+  })
+  const a = await service.add(input)
+  const b = await service.add({ ...input, messageID: "b" })
+  const failure = new Error("second write failed")
+  const put = store.putEntry
+  store.putEntry = async entry => {
+    if (entry.id === b.entry.id) throw failure
+    await put(entry)
+  }
+  batching = true
+  const entryIDs = [a.entry.id, b.entry.id]
+  await expect(service.batch({ entryIDs, color: "green" })).rejects.toBe(failure)
+  expect((await service.list()).entries.map(e => e.color)).toEqual(["green", null])
+  expect(emits()).toBe(3)
+})
+
+async function registered() {
+  const data = new Map<string, unknown>()
+  const events: unknown[][] = []
+  let rpc!: ReturnType<typeof handlers>
+  let contract!: typeof ReplyFavorites
+  const dispose = async () => {}
+  const cleanup = await plugin.setup({
+    location: { project: { id: "p", canonical: "/example" } },
+    storage: {
+      get: async (key: string) => data.get(key),
+      set: async (key: string, value: unknown) => data.set(key, value),
+      scan: async () => ({ entries: [] }),
+    },
+    session: {
+      get: async () => ({ id: "s", title: "Before" }),
+      context: async () => [{
+        id: "a", type: "assistant", time: { completed: 1 },
+        content: [{ type: "text", text: "🐟".repeat(200) }],
+      }],
+      list: async ({ cursor }: { cursor?: string }) => cursor
+        ? { data: [{ id: "s", title: "After" }], cursor: { next: null } }
+        : { data: [], cursor: { next: "page2" } },
+    },
+    rpc: {
+      register: async (definition: typeof contract, impl: typeof rpc) => {
+        contract = definition
+        rpc = impl
+        return { dispose, events: { emit: async (...args: unknown[]) => { events.push(args) } } }
+      },
+    },
+    event: { subscribe: async function* () {} },
+    tool: { transform: async () => ({ dispose }) },
+  } as unknown as Parameters<typeof plugin.setup>[0])
+  return { rpc, contract, events, cleanup }
+}
+
+test("registered RPC declares and emits favorites.updated exactly once with empty data", async () => {
+  const { rpc, contract, events, cleanup } = await registered()
+  try {
+    await rpc.add(input, { error: () => { throw new Error("unexpected RPC error") } })
+    expect(Object.keys(contract.events)).toEqual(["favorites.updated"])
+    expect(events).toEqual([["favorites.updated", {}]])
+  } finally {
+    await cleanup?.()
+  }
+})
+
+test("reader and paginated sync use current project when projectID is missing", async () => {
+  const { rpc, cleanup } = await registered()
+  try {
+    await rpc.add(input, { error: () => { throw new Error("unexpected RPC error") } })
+    expect((await rpc.sync()).groups.projects.p?.sessions.s).toEqual({ alive: true, title: "After" })
+  } finally {
+    await cleanup?.()
+  }
+})
+
+test("default title is bounded to 80 Unicode code points without changing custom titles", async () => {
+  const { service, store } = fixture()
+  const { entry } = await service.add(input)
+  await store.putEntry({ ...entry, text: "🐟".repeat(200) })
+  expect((await service.list()).entries[0]?.title).toBe("🐟".repeat(80))
+  const title = "X".repeat(100)
+  await service.update({ entryID: entry.id, title })
+  expect((await service.list()).entries[0]?.title).toBe(title)
 })

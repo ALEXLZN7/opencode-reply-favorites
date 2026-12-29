@@ -38,7 +38,8 @@ async function live(ctx: Plugin.Context, store: ReturnType<typeof createStore>):
       do {
         const page: Page = await ctx.session.list({ project: id as typeof current.id, limit: 100, cursor })
         for (const session of page.data) {
-          if (session.projectID !== id || !Object.hasOwn(group.sessions, session.id)) continue
+          const projectID = session.projectID ?? current.id
+          if (projectID !== id || !Object.hasOwn(group.sessions, session.id)) continue
           sessions.push({ id: session.id, projectID: id, title: session.title ?? group.sessions[session.id]!.title })
         }
         cursor = page.cursor.next ?? undefined
@@ -80,7 +81,7 @@ export default Plugin.define({
     const service = createService({
       store, read: reader(ctx), now: Date.now, newId: () => crypto.randomUUID(),
       live: () => live(ctx, store),
-      emit: async () => { await reg.events.emit("updated", {}) },
+      emit: async () => { await reg.events.emit("favorites.updated", {}) },
     })
     const reg = await ctx.rpc.register(ReplyFavorites, handlers(service))
     // Task 7 replaces this placeholder with registerFavoriteTool(ctx, service).

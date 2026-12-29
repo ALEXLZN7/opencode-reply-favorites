@@ -52,7 +52,7 @@ export const ReplyFavorites = Rpc.define({
     get: { input: target, output: object({ entry }), errors },
     sync: { input: empty, output: object({ groups }) },
   },
-  events: { updated: { schema: empty } },
+  events: { "favorites.updated": { schema: empty } },
 })
 
 // JSON Schema is validated by the host, but handlers receive unknown.

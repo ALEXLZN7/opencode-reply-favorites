@@ -40,7 +40,7 @@ function summary(e: Entry): EntrySummary {
   const preview = text.replace(/\s+/gu, " ").match(/^.{0,160}/u)![0]
   return {
     id, projectID, sessionID, messageID, createdAt, pinned, color, order, preview,
-    title: e.title || text.split(/\r?\n/, 1)[0]!,
+    title: e.title || text.match(/^.{0,80}/u)![0],
     ...(e.model !== undefined && { model: e.model }),
   }
 }
@@ -113,16 +113,22 @@ export function createService(deps: Dependencies) {
     batch({ entryIDs, color, remove }: Batch) {
       return write(async () => {
         let updated = 0, removed = 0
-        for (const id of new Set(entryIDs)) {
-          const entry = await store.getEntry(id)
-          if (!entry) continue
-          if (remove) {
-            await store.deleteEntry(id)
-            removed++
-          } else if (color !== undefined) {
-            await store.putEntry({ ...entry, color })
-            updated++
+        try {
+          for (const id of new Set(entryIDs)) {
+            const entry = await store.getEntry(id)
+            if (!entry) continue
+            if (remove) {
+              await store.deleteEntry(id)
+              removed++
+            } else if (color !== undefined) {
+              await store.putEntry({ ...entry, color })
+              updated++
+            }
           }
+        } catch (error) {
+          // Already committed rows need a refresh, but keep the storage failure primary.
+          if (updated || removed) await Promise.resolve().then(emit).catch(() => undefined)
+          throw error
         }
         if (updated || removed) await emit()
         return { updated, removed }
