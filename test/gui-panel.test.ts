@@ -5,7 +5,7 @@ import { defaultView } from "../src/gui/view"
 
 const empty = { entries: [], groups: { projects: {} } }
 
-test("panel builds the empty state once per RPC or preference revision", () => {
+test("panel distinguishes loading from empty and caches each revision", async () => {
   const container = (type: string) => (props: object, children: unknown[]) => ({ type, props, children })
   const ui = {
     col: container("col"), row: container("row"), box: container("box"),
@@ -48,15 +48,18 @@ test("panel builds the empty state once per RPC or preference revision", () => {
   const render = () => panel.render(view as Parameters<PanelSpec["render"]>[0], {} as PanelProps)
   const tree = JSON.stringify(render())
   expect(tree).toContain("收藏夹")
-  expect(tree).toContain("还没有收藏")
+  expect(tree).toContain("加载中")
+  expect(tree).not.toContain("还没有收藏")
   render()
   expect(build).toHaveBeenCalledTimes(1)
+  await vi.waitFor(() => expect(JSON.stringify(render())).toContain("还没有收藏"))
+  expect(build).toHaveBeenCalledTimes(2)
   Connect.mock.calls[0][0]()
   render()
-  expect(build).toHaveBeenCalledTimes(2)
+  expect(build).toHaveBeenCalledTimes(3)
   preferences++
   render()
-  expect(build).toHaveBeenCalledTimes(3)
+  expect(build).toHaveBeenCalledTimes(4)
 })
 
 test("client routes all seven RPCs and unwraps output", async () => {

@@ -26,6 +26,8 @@ function registerPanel(ctx, ui, client) {
     const changed = ctx.CreateSignal();
     const collapsed = new Set();
     let data = { groups: { projects: {} }, entries: [] };
+    const isAlive = (item) => sourceAlive(data.groups, item);
+    let loaded = false;
     let reader;
     let request = 0;
     let opening = 0;
@@ -43,6 +45,7 @@ function registerPanel(ctx, ui, client) {
             if (id !== request)
                 return;
             data = result;
+            loaded = true;
             failed = false;
         }
         catch {
@@ -113,7 +116,7 @@ function registerPanel(ctx, ui, client) {
                 if (dirty)
                     void refresh();
                 if (reader)
-                    return (0, reader_1.renderReader)(ctx, ui, reader, sourceAlive(data.groups, reader.item), () => {
+                    return (0, reader_1.renderReader)(ctx, ui, reader, isAlive, () => {
                         reader = undefined;
                         changed.Fire();
                     });
@@ -125,7 +128,7 @@ function registerPanel(ctx, ui, client) {
                     failed && ui.button({ text: "加载失败，重试", onPress: refresh }),
                     data.entries.length ? list(version) : !failed && ui.col({ grow: 1, center: true, gap: 8, pad: 16 }, [
                         ui.icon(icon, { size: 20, color: "icon-weak" }),
-                        ui.text("还没有收藏的回复", { color: "text-weak" }),
+                        ui.text(loaded ? "还没有收藏的回复" : "加载中…", { color: "text-weak" }),
                     ]),
                 ]);
             });

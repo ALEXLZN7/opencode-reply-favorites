@@ -35,7 +35,7 @@ test("compact pinned row has a single unwrapped title, pin and optional grip", (
   expect(ui.dragItem).toHaveBeenCalledOnce()
 })
 
-test.each([[false, true], [true, false], [true, true]])("group alive %s/%s controls navigation but preserves reading", async (project, session) => {
+async function openReader(project: boolean, session: boolean) {
   const ui = hostUI()
   const groups = { projects: { p: { name: "项目", alive: project, sessions: { s: { title: "会话", alive: session } } } } }
   const client = {
@@ -44,15 +44,28 @@ test.each([[false, true], [true, false], [true, true]])("group alive %s/%s contr
   }
   const AddPanel = vi.fn()
   const CopyText = vi.fn()
+  const Connect = vi.fn()
+  const ScrollToMessage = vi.fn(() => false)
+  const Turns = vi.fn<() => { messageId: string }[]>(() => [])
+  const Show = vi.fn()
+  let version = 0
   const ctx = {
-    AddPanel, CreateSignal: () => ({ Version: () => 0, Fire: vi.fn() }),
+    AddPanel, CreateSignal: () => ({ Version: () => version, Fire: () => { version++ } }),
     services: {
       Store: { Value: () => ({ Get: () => defaultView, Version: () => 0 }) },
-      Server: { OnEvent: () => ({ Connect: vi.fn() }) }, System: { CopyText },
+      Server: { OnEvent: () => ({ Connect }) }, System: { CopyText },
+      Timeline: { ScrollToMessage, Turns }, Toast: { Show },
     },
   }
   registerPanel(ctx as unknown as WindowContext, ui.lib, client as unknown as Client)
-  const render = () => AddPanel.mock.calls[0][0].render({ Memo: (_k: string, _v: string, build: () => unknown) => build() })
+  const cache = new Map<string, unknown>()
+  const render = () => AddPanel.mock.calls[0][0].render({
+    Memo(key: string, revision: string, build: () => unknown) {
+      const id = `${key}:${revision}`
+      if (!cache.has(id)) cache.set(id, build())
+      return cache.get(id)
+    },
+  })
   render()
   await Promise.resolve()
   render()
@@ -71,8 +84,13 @@ test.each([[false, true], [true, false], [true, true]])("group alive %s/%s contr
   render()
   expect(client.get).toHaveBeenCalledWith({ entryID: "e" })
   expect(ui.markdown).toHaveBeenCalledWith(expect.objectContaining({ source: "**全文**", selectable: true }))
-  const button = (name: string) => ui.button.mock.calls.find(([p]) => p.text === name)![0]
+  const button = (name: string) => ui.button.mock.calls.filter(([p]) => p.text === name).at(-1)![0]
   expect(button("回跳原消息").disabled).toBe(!(project && session))
+  return { ui, client, CopyText, button, render, Connect, ScrollToMessage, Turns, Show }
+}
+
+test.each([[false, true], [true, false], [true, true]])("group alive %s/%s controls navigation but preserves reading", async (project, session) => {
+  const { ui, client, CopyText, button, render } = await openReader(project, session)
   button("复制").onPress()
   expect(CopyText).toHaveBeenCalledWith("**全文**")
   button("返回").onPress()
@@ -82,4 +100,28 @@ test.each([[false, true], [true, false], [true, true]])("group alive %s/%s contr
   render()
   expect(ui.virtualList).toHaveBeenCalledTimes(2)
   expect(client.list).toHaveBeenCalledOnce()
+})
+
+test("RPC deletion stops a pending jump even if Timeline caches the target", async () => {
+  vi.useFakeTimers()
+  try {
+    const h = await openReader(true, true)
+    h.button("回跳原消息").onPress()
+    expect(h.ScrollToMessage).toHaveBeenCalledOnce()
+    h.client.list.mockResolvedValueOnce({
+      entries: [item],
+      groups: { projects: { p: { name: "项目", alive: true, sessions: { s: { title: "会话", alive: false } } } } },
+    })
+    h.Connect.mock.calls[0][0]()
+    h.render()
+    await Promise.resolve()
+    h.render()
+    expect(h.button("回跳原消息").disabled).toBe(true)
+    h.Turns.mockReturnValue([{ messageId: "m" }])
+    vi.runAllTimers()
+    expect(h.ScrollToMessage).toHaveBeenCalledOnce()
+    expect(h.Show.mock.calls).toEqual([[{ title: "无法定位到原消息，收藏内容仍可查看" }]])
+  } finally {
+    vi.useRealTimers()
+  }
 })

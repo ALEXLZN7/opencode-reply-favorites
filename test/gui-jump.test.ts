@@ -53,3 +53,13 @@ test("deleted source never scrolls", () => {
   expect(h.ScrollToMessage).not.toHaveBeenCalled()
   expect(h.Show).toHaveBeenCalledOnce()
 })
+
+test.each(["ScrollToMessage", "Turns"] as const)("%s exception warns once without escaping", method => {
+  const h = host(false)
+  h[method].mockImplementation(() => { throw new Error("timeline unavailable") })
+  expect(() => {
+    jump(h.ctx, item)
+    vi.runAllTimers()
+  }).not.toThrow()
+  expect(h.Show).toHaveBeenCalledOnce()
+})
