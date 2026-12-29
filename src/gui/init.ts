@@ -1,8 +1,18 @@
 import plugin = require("@opencode/plugin")
 import ui = require("@opencode/ui")
 
-export = plugin.defineWindow(ctx => ctx.AddPanel({
-  id: "favorites",
-  title: "收藏夹",
-  render: () => ui.text("空"),
-}))
+import { createClient } from "./client"
+import { registerPanel } from "./panel"
+
+export = plugin.defineWindow(ctx => {
+  const { Server, Layout, Sessions } = ctx.services
+  const client = createClient(Server)
+  registerPanel(ctx, ui, client)
+  const run = () => Layout.OpenPanel("favorites", { sessionId: Sessions.Routed()?.id })
+  ctx.AddCommand({ id: "open", title: "打开收藏夹", group: "收藏夹", bind: "ctrl+shift+f", run })
+  ctx.AddTitlebarItem({
+    id: "open",
+    show: () => ({ icon: "reply-favorites:bookmark", label: "收藏夹" }),
+    run,
+  })
+})
