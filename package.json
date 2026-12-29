@@ -2,7 +2,7 @@
   "name": "opencode-reply-favorites",
   "id": "reply-favorites",
   "version": "1.0.0",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "commonjs",
   "exports": {
     ".": "./src/server/index.ts",
