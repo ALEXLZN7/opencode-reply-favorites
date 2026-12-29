@@ -408,4 +408,5 @@ function registerPanel(ctx, ui, client) {
             });
         },
     });
+    return { Fire: invalidate };
 }

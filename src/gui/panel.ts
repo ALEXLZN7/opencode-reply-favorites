@@ -391,4 +391,5 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
       })
     },
   })
+  return { Fire: invalidate }
 }
