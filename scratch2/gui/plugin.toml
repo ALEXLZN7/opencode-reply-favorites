@@ -1,7 +1,0 @@
-id = "reply-favorites-probe2"
-name = "Probe2"
-version = "0.0.0"
-contract = "1.23"
-entry = "init.js"
-description = "Throwaway probe: instance-tagged events and setup-time GUI report"
-capabilities = ["server-rpc"]
