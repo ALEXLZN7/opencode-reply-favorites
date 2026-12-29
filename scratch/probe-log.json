@@ -1,0 +1,88 @@
+[
+  {
+    "at": 1798570174402,
+    "kind": "setup",
+    "version": "2.6.7",
+    "location": {
+      "directory": "C:\\Users\\HP\\.config\\opencode",
+      "project": {
+        "id": "d358868b76e6046eac61711586b36072f96e90cf",
+        "directory": "C:\\Users\\HP\\.config\\opencode",
+        "canonical": "C:\\Users\\HP\\.config\\opencode"
+      }
+    }
+  },
+  {
+    "at": 1798570174404,
+    "kind": "storage-immediate",
+    "written": {
+      "projectID": "d358868b76e6046eac61711586b36072f96e90cf",
+      "at": 1798570174404
+    },
+    "back": {
+      "projectID": "d358868b76e6046eac61711586b36072f96e90cf",
+      "at": 1798570174404
+    }
+  },
+  {
+    "at": 1798570174406,
+    "kind": "storage-scan",
+    "entries": [
+      {
+        "key": "probe",
+        "value": {
+          "projectID": "d358868b76e6046eac61711586b36072f96e90cf",
+          "at": 1798570174404
+        }
+      }
+    ]
+  },
+  {
+    "at": 1798570174407,
+    "kind": "rpc-registered",
+    "ok": true
+  },
+  {
+    "at": 1798570174424,
+    "kind": "setup",
+    "version": "2.6.7",
+    "location": {
+      "directory": "C:\\Users\\HP",
+      "project": {
+        "id": "df9b817e57fbda060de60ab9ae8a144e155d5965",
+        "directory": "C:\\Users\\HP",
+        "canonical": "C:\\Users\\HP"
+      }
+    }
+  },
+  {
+    "at": 1798570174426,
+    "kind": "storage-immediate",
+    "written": {
+      "projectID": "df9b817e57fbda060de60ab9ae8a144e155d5965",
+      "at": 1798570174425
+    },
+    "back": {
+      "projectID": "df9b817e57fbda060de60ab9ae8a144e155d5965",
+      "at": 1798570174425
+    }
+  },
+  {
+    "at": 1798570174426,
+    "kind": "storage-scan",
+    "entries": [
+      {
+        "key": "probe",
+        "value": {
+          "projectID": "df9b817e57fbda060de60ab9ae8a144e155d5965",
+          "at": 1798570174425
+        }
+      }
+    ]
+  },
+  {
+    "at": 1798570174427,
+    "kind": "rpc-registered",
+    "ok": true
+  }
+]

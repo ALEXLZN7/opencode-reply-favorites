@@ -1,0 +1,9 @@
+{
+  "name": "reply-favorites-probe",
+  "version": "0.0.0",
+  "type": "commonjs",
+  "exports": {
+    ".": "./probe-server.ts",
+    "./gui-experimental": "./gui/plugin.toml"
+  }
+}
