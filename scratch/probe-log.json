@@ -84,5 +84,216 @@
     "at": 1798570174427,
     "kind": "rpc-registered",
     "ok": true
+  },
+  {
+    "at": 1798570178409,
+    "kind": "storage-delayed",
+    "back": {
+      "projectID": "df9b817e57fbda060de60ab9ae8a144e155d5965",
+      "at": 1798570174425
+    }
+  },
+  {
+    "at": 1798570178429,
+    "kind": "storage-delayed",
+    "back": {
+      "projectID": "df9b817e57fbda060de60ab9ae8a144e155d5965",
+      "at": 1798570174425
+    }
+  },
+  {
+    "at": 1798570221221,
+    "kind": "event",
+    "type": "project.updated",
+    "location": {
+      "directory": "C:\\Users\\HP"
+    },
+    "data": {
+      "id": "df9b817e57fbda060de60ab9ae8a144e155d5965",
+      "canonical": "C:\\Users\\HP",
+      "icon": {
+        "color": "blue"
+      },
+      "time": {
+        "created": 1792804877496,
+        "updated": 1796995841563,
+        "active": 1798570221218
+      },
+      "sandboxes": []
+    }
+  },
+  {
+    "at": 1798570221222,
+    "kind": "event",
+    "type": "project.updated",
+    "location": {
+      "directory": "C:\\Users\\HP"
+    },
+    "data": {
+      "id": "df9b817e57fbda060de60ab9ae8a144e155d5965",
+      "canonical": "C:\\Users\\HP",
+      "icon": {
+        "color": "blue"
+      },
+      "time": {
+        "created": 1792804877496,
+        "updated": 1796995841563,
+        "active": 1798570221218
+      },
+      "sandboxes": []
+    }
+  },
+  {
+    "at": 1798570550921,
+    "kind": "event",
+    "type": "project.updated",
+    "location": {
+      "directory": "C:\\Users\\HP"
+    },
+    "data": {
+      "id": "df9b817e57fbda060de60ab9ae8a144e155d5965",
+      "canonical": "C:\\Users\\HP",
+      "icon": {
+        "color": "blue"
+      },
+      "time": {
+        "created": 1792804877496,
+        "updated": 1796995841563,
+        "active": 1798570550917
+      },
+      "sandboxes": []
+    }
+  },
+  {
+    "at": 1798570550922,
+    "kind": "event",
+    "type": "project.updated",
+    "location": {
+      "directory": "C:\\Users\\HP"
+    },
+    "data": {
+      "id": "df9b817e57fbda060de60ab9ae8a144e155d5965",
+      "canonical": "C:\\Users\\HP",
+      "icon": {
+        "color": "blue"
+      },
+      "time": {
+        "created": 1792804877496,
+        "updated": 1796995841563,
+        "active": 1798570550917
+      },
+      "sandboxes": []
+    }
+  },
+  {
+    "at": 1798570761165,
+    "kind": "event",
+    "type": "project.updated",
+    "location": {
+      "directory": "C:\\Users\\HP"
+    },
+    "data": {
+      "id": "df9b817e57fbda060de60ab9ae8a144e155d5965",
+      "canonical": "C:\\Users\\HP",
+      "icon": {
+        "color": "blue"
+      },
+      "time": {
+        "created": 1792804877496,
+        "updated": 1796995841563,
+        "active": 1798570761136
+      },
+      "sandboxes": []
+    }
+  },
+  {
+    "at": 1798570761165,
+    "kind": "event",
+    "type": "project.updated",
+    "location": {
+      "directory": "C:\\Users\\HP"
+    },
+    "data": {
+      "id": "df9b817e57fbda060de60ab9ae8a144e155d5965",
+      "canonical": "C:\\Users\\HP",
+      "icon": {
+        "color": "blue"
+      },
+      "time": {
+        "created": 1792804877496,
+        "updated": 1796995841563,
+        "active": 1798570761136
+      },
+      "sandboxes": []
+    }
+  },
+  {
+    "at": 1798570795233,
+    "kind": "event",
+    "type": "session.created",
+    "location": {
+      "directory": "C:\\Users\\HP"
+    },
+    "data": {
+      "sessionID": "ses_d3cd39f24ffeTfZupo1JxXA9gk",
+      "projectID": "df9b817e57fbda060de60ab9ae8a144e155d5965",
+      "location": {
+        "directory": "C:\\Users\\HP"
+      },
+      "subpath": "",
+      "slug": "curious-wolf",
+      "version": "2.6.7"
+    }
+  },
+  {
+    "at": 1798570800861,
+    "kind": "event",
+    "type": "session.renamed",
+    "data": {
+      "sessionID": "ses_d3cd39f24ffeTfZupo1JxXA9gk",
+      "title": "probe-rename-test"
+    }
+  },
+  {
+    "at": 1798570822792,
+    "kind": "event",
+    "type": "project.updated",
+    "location": {
+      "directory": "C:\\Users\\HP"
+    },
+    "data": {
+      "id": "df9b817e57fbda060de60ab9ae8a144e155d5965",
+      "canonical": "C:\\Users\\HP",
+      "icon": {
+        "color": "blue"
+      },
+      "time": {
+        "created": 1792804877496,
+        "updated": 1796995841563,
+        "active": 1798570822790
+      },
+      "sandboxes": []
+    }
+  },
+  {
+    "at": 1798570885955,
+    "kind": "event",
+    "type": "project.updated",
+    "location": {
+      "directory": "C:\\Users\\HP"
+    },
+    "data": {
+      "id": "df9b817e57fbda060de60ab9ae8a144e155d5965",
+      "canonical": "C:\\Users\\HP",
+      "icon": {
+        "color": "blue"
+      },
+      "time": {
+        "created": 1792804877496,
+        "updated": 1796995841563,
+        "active": 1798570885944
+      },
+      "sandboxes": []
+    }
   }
 ]
