@@ -64,6 +64,19 @@ export function createService(deps: Dependencies) {
     })
   }
 
+  // Spec §6.3: list reconciles too, but a failed lookup must never break reading favorites.
+  async function refreshGroups() {
+    try {
+      const before = await store.getGroups()
+      const next = reconcile(before, await deps.live())
+      if (JSON.stringify(next) === JSON.stringify(before)) return
+      await store.setGroups(next)
+      await emit()
+    } catch {
+      // Keep the stored groups; the next list or sync tries again.
+    }
+  }
+
   return {
     get, changeGroups,
     add(input: { sessionID: string; messageID: string }) {
@@ -75,9 +88,9 @@ export function createService(deps: Dependencies) {
         const result = await buildEntry(input, { ...deps, read: async () => source })
         if (!result.ok) throw new FavoriteError(result.error.kind)
         const { entry } = result
-        const groups = await store.getGroups()
+        const before = await store.getGroups()
         const id = entry.projectID
-        const old = Object.hasOwn(groups.projects, id) ? groups.projects[id] : undefined
+        const old = Object.hasOwn(before.projects, id) ? before.projects[id] : undefined
         const project = source.project?.id === id ? source.project : undefined
         const prior = old && Object.hasOwn(old.sessions, sessionID) ? old.sessions[sessionID] : undefined
         const group = {
@@ -86,8 +99,14 @@ export function createService(deps: Dependencies) {
           alive: true,
           sessions: { ...old?.sessions, [sessionID]: { title: source.title ?? prior?.title ?? sessionID, alive: true } },
         }
-        await store.setGroups({ projects: { ...groups.projects, [id]: group } })
-        await store.putEntry(entry)
+        await store.setGroups({ projects: { ...before.projects, [id]: group } })
+        try {
+          await store.putEntry(entry)
+        } catch (error) {
+          // Leave no group row behind when the entry itself could not be stored.
+          await store.setGroups(before).catch(() => undefined)
+          throw error
+        }
         await emit()
         return { entry, created: true }
       })
@@ -134,9 +153,12 @@ export function createService(deps: Dependencies) {
         return { updated, removed }
       })
     },
-    async list(_input: Record<string, never> = {}) {
-      const [groups, entries] = await Promise.all([store.getGroups(), store.listEntries()])
-      return { groups, entries: entries.map(summary) }
+    list(_input: Record<string, never> = {}) {
+      return write(async () => {
+        await refreshGroups()
+        const [groups, entries] = await Promise.all([store.getGroups(), store.listEntries()])
+        return { groups, entries: entries.map(summary) }
+      })
     },
     sync(_input: Record<string, never> = {}) {
       return changeGroups(async groups => reconcile(groups, await deps.live()))

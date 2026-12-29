@@ -84,6 +84,22 @@ test("follows scan cursors and excludes groups", async () => {
   expect(await store.listEntries()).toEqual(rows)
 })
 
+test("a null scan cursor ends the scan instead of being sent back", async () => {
+  const storage = memory()
+  const store = createStore({ storage: {
+    ...storage,
+    async scan(input) {
+      if ((input.after as unknown) === null) throw new Error("null cursor")
+      const page = await storage.scan(input)
+      return { entries: page.entries, next: (page.next ?? null) as unknown as string | undefined }
+    },
+  } })
+  const rows = ["1", "2", "3"].map(entry)
+  for (const row of rows) await store.putEntry(row)
+  expect(await store.listEntries()).toEqual(rows)
+  expect(await store.findByMessage("s", "m1")).toEqual(entry("1"))
+})
+
 test("serializes writes across stores sharing storage", async () => {
   const storage = memory()
   const stores = [createStore({ storage }), createStore({ storage })]

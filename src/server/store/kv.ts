@@ -19,7 +19,7 @@ export function createKVStore(storage: Plugin.Context["storage"]): FavoritesStor
     do {
       const page = await storage.scan({ prefix, after, limit: 100 })
       for (const row of page.entries) yield row.value as unknown as Entry
-      after = page.next
+      after = page.next ?? undefined
     } while (after !== undefined)
   }
 

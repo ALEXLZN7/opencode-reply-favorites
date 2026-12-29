@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { Entry, Groups } from "../src/gui/types"
-import { createService } from "../src/server/service"
+import { createService, type Live } from "../src/server/service"
 import type { FavoritesStore } from "../src/server/store/types"
 import { applySessionRenamed } from "../src/server/groups"
 import plugin from "../src/server/index"
@@ -22,10 +22,24 @@ function fixture(onEmit?: () => void) {
   }
   let serial = 0, emits = 0, reads = 0
   const project = { id: "p", canonical: "/work/example" }
+  // The default live view mirrors the stored groups, so list reconciliation changes nothing
+  // until a test swaps it out for a stale or failing listing.
+  let live = async (): Promise<Live> => {
+    const current = await store.getGroups()
+    return {
+      projects: Object.entries(current.projects).filter(([, group]) => group.alive)
+        .map(([id, group]) => ({ id, canonical: group.path, name: group.name })),
+      sessions: Object.entries(current.projects).flatMap(([projectID, group]) => group.alive
+        ? Object.entries(group.sessions).filter(([, session]) => session.alive)
+          .map(([id, session]) => ({ id, projectID, title: session.title }))
+        : []),
+    }
+  }
+  const setLive = (next: () => Promise<Live>) => { live = next }
   const make = (compacted = false) => createService({
     store, now: () => 10, newId: () => String(++serial),
     emit: () => { emits++; return onEmit?.() },
-    live: async () => ({ projects: [project], sessions: [] }),
+    live: () => live(),
     read: async () => {
       reads++
       return {
@@ -38,7 +52,7 @@ function fixture(onEmit?: () => void) {
       }
     },
   })
-  return { service: make(), make, store, emits: () => emits, reads: () => reads }
+  return { service: make(), make, store, project, setLive, emits: () => emits, reads: () => reads }
 }
 
 test("concurrent adds across services and a later retry use one snapshot and one notification", async () => {
@@ -105,12 +119,73 @@ test("batch counts unique selected entries and emits once per write", async () =
 })
 
 test("sync retains the original title after deletion", async () => {
-  const { service, emits } = fixture()
+  const { service, emits, project, setLive } = fixture()
   await service.add(input)
   expect((await service.list({})).groups.projects.p?.sessions.s).toEqual({ title: "Original", alive: true })
+  setLive(async () => ({ projects: [project], sessions: [] }))
   await service.sync({})
   expect((await service.list({})).groups.projects.p?.sessions.s).toEqual({ title: "Original", alive: false })
   expect(emits()).toBe(2)
+})
+
+test("list corrects stale group data from live and emits once", async () => {
+  const { service, emits, setLive } = fixture()
+  await service.add(input)
+  setLive(async () => ({
+    projects: [{ id: "p", canonical: "/work/moved", name: "Moved" }],
+    sessions: [{ id: "s", projectID: "p", title: "Renamed" }],
+  }))
+  const { groups } = await service.list({})
+  expect(groups.projects.p).toMatchObject({ name: "Moved", path: "/work/moved", alive: true })
+  expect(groups.projects.p?.sessions.s).toEqual({ title: "Renamed", alive: true })
+  expect(emits()).toBe(2)
+  // The second list finds nothing to correct and stays silent.
+  await service.list({})
+  expect(emits()).toBe(2)
+})
+
+test("list does not write groups or emit when live matches the stored groups", async () => {
+  const { service, store, emits } = fixture()
+  await service.add(input)
+  const stored = await store.getGroups()
+  const setGroups = store.setGroups
+  let groupWrites = 0
+  store.setGroups = async value => { groupWrites++; await setGroups(value) }
+  const { groups } = await service.list({})
+  expect(groups).toEqual(stored)
+  expect(groupWrites).toBe(0)
+  expect(emits()).toBe(1)
+})
+
+test("a failed live lookup leaves list returning the stored groups, and the next list recovers", async () => {
+  const { service, store, emits, setLive } = fixture()
+  const { entry } = await service.add(input)
+  const stored = await store.getGroups()
+  setLive(async () => { throw new Error("session list offline") })
+  const result = await service.list({})
+  expect(result.groups).toEqual(stored)
+  expect(result.entries.map(e => e.id)).toEqual([entry.id])
+  expect(emits()).toBe(1)
+  setLive(async () => ({
+    projects: [{ id: "p", canonical: "/work/example" }],
+    sessions: [{ id: "s", projectID: "p", title: "Recovered" }],
+  }))
+  const recovered = await service.list({})
+  expect(recovered.groups.projects.p?.sessions.s).toEqual({ title: "Recovered", alive: true })
+  expect(emits()).toBe(2)
+})
+
+test("a failed entry write leaves no group row behind", async () => {
+  const { service, store, emits } = fixture()
+  const putEntry = store.putEntry
+  store.putEntry = async () => { throw new Error("storage offline") }
+  await expect(service.add(input)).rejects.toThrow("storage offline")
+  expect(await store.getGroups()).toEqual({ projects: {} })
+  expect(await store.listEntries()).toEqual([])
+  expect(emits()).toBe(0)
+  store.putEntry = putEntry
+  await service.add(input)
+  expect((await service.list({})).entries).toHaveLength(1)
 })
 
 test("unrelated events do not trigger writes, renames survive concurrent adds", async () => {

@@ -1,8 +1,9 @@
 // The GUI tsconfig maps the bare package name to the window API.
 import { Plugin } from "@opencode/plugin/promise/index"
 import { applyProjectUpdated, applySessionDeleted, applySessionRenamed } from "./groups"
+import { createLive } from "./live"
 import { handlers, ReplyFavorites } from "./rpc"
-import { createService, FavoriteError, type Live } from "./service"
+import { createService, FavoriteError } from "./service"
 import { createStore } from "./store"
 import { registerFavoriteTool } from "./tool"
 
@@ -23,39 +24,6 @@ function reader(ctx: Plugin.Context) {
       throw error
     }
   }
-}
-
-async function live(ctx: Plugin.Context, store: ReturnType<typeof createStore>): Promise<Live> {
-  const result: Live = { projects: [], sessions: [] }
-  const { projects } = await store.getGroups()
-  for (const [id, group] of Object.entries(projects)) {
-    const current = ctx.location.project
-    const canonical = id === current.id ? current.canonical : group.path
-    const sessions: Live["sessions"] = []
-    try {
-      // Filter by project so sessions in nested directories are included.
-      type Page = Awaited<ReturnType<typeof ctx.session.list>>
-      let cursor: NonNullable<Page["cursor"]["next"]> | undefined
-      do {
-        const page: Page = await ctx.session.list({ project: id as typeof current.id, limit: 100, cursor })
-        for (const session of page.data) {
-          const projectID = session.projectID ?? current.id
-          if (projectID !== id || !Object.hasOwn(group.sessions, session.id)) continue
-          sessions.push({ id: session.id, projectID: id, title: session.title ?? group.sessions[session.id]!.title })
-        }
-        cursor = page.cursor.next ?? undefined
-      } while (cursor !== undefined)
-      if (group.alive || id === current.id || sessions.length) result.projects.push({ id, canonical, name: group.name })
-      result.sessions.push(...sessions)
-    } catch {
-      // A partial page set cannot establish deletion. Retain the last known state.
-      if (group.alive) result.projects.push({ id, canonical: group.path, name: group.name })
-      for (const [sessionID, session] of Object.entries(group.sessions)) {
-        if (session.alive) result.sessions.push({ id: sessionID, projectID: id, title: session.title })
-      }
-    }
-  }
-  return result
 }
 
 async function subscribe(ctx: Plugin.Context, service: ReturnType<typeof createService>, signal: AbortSignal) {
@@ -82,7 +50,8 @@ export default Plugin.define({
     const read = reader(ctx)
     const service = createService({
       store, read, now: Date.now, newId: () => crypto.randomUUID(),
-      live: () => live(ctx, store),
+      live: createLive(ctx, store),
+      // `reg` is assigned below, before setup returns and any write can emit.
       emit: async () => { await reg.events.emit("favorites.updated", {}) },
     })
     const reg = await ctx.rpc.register(ReplyFavorites, handlers(service))
