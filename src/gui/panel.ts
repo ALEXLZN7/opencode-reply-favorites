@@ -1,16 +1,18 @@
 import type { Client } from "./client"
 import { bookmarkColors, composite, inkFor, palette, type Surface } from "./colors"
 import { registerMenus } from "./menus"
+import { t, type MessageKey } from "./messages"
 import { filterEntries, moveWithin, sortEntries } from "./order"
 import { renderReader, type Reader } from "./reader"
 import { dragGroup, optionsKey, renderRow } from "./row"
-import { names, swatches } from "./swatches"
+import { colorName, swatches } from "./swatches"
 import type { EntryColor, EntrySummary, Groups } from "./types"
 import { defaultView, readView, type View } from "./view"
 
 const icon = "reply-favorites:bookmark"
 const filters = ["all", "pinned", ...bookmarkColors] as const
-const sorts = [["newest", "最新收藏"], ["conversation", "对话顺序"], ["manual", "手动"]] as const
+const sorts = ["newest", "conversation", "manual"] as const
+const sortTitle = (sort: View["sort"]) => t(`sort.${sort}` as MessageKey)
 
 function byProject(entries: EntrySummary[]) {
   const projects = new Map<string, Map<string, EntrySummary[]>>()
@@ -68,7 +70,7 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
   function filterSwatch(filter: (typeof filters)[number], active: View["filter"]) {
     const pressed = filter === active
     const total = filterEntries(data.entries, filter).length
-    const name = filter === "all" ? "全部" : filter === "pinned" ? "置顶" : names[filter] + "色"
+    const name = filter === "all" ? t("filter.all") : filter === "pinned" ? t("filter.pinned") : colorName(filter)
     let mark: UiNode
     if (filter === "all") mark = ui.icon(icon, { size: 15, color: pressed ? "icon-strong" : "icon-weak" })
     else if (filter === "pinned") mark = ui.icon("reply-favorites:pushpin", { size: 15, color: pressed ? "icon-strong" : "icon-weak" })
@@ -79,7 +81,8 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
     }
     return ui.box({
       key: "filter-" + filter, role: "button", focusable: true, cursor: "pointer",
-      label: `${name}${pressed ? "，已选中" : ""}，${total} 条`, help: `${name} ${total}`,
+      label: t("filter.label", { name, selected: pressed ? t("selected") : "", count: total }),
+      help: t("filter.help", { name, count: total }),
       w: 26, h: 26, radius: 13, center: true,
       fill: pressed ? "surface-selected" : undefined, hover: "surface-selected", press: "surface-press",
       onPress: () => setView({ filter }),
@@ -92,16 +95,16 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
       ...filters.map(filter => filterSwatch(filter, view.filter)),
       ui.box({ grow: 1 }),
       ui.iconButton({
-        key, label: "收藏夹选项", icon: "reply-favorites:options", size: "small", variant: "ghost-muted",
-        onPress: () => menus.open(key, { title: "收藏夹选项", width: 220, sections: [
-          { title: "排序", items: sorts.map(([sort, title]) => ({
-            id: sort, title, checked: view.sort === sort, icon: view.sort === sort ? "check" : "bullet-list",
+        key, label: t("options.open"), icon: "reply-favorites:options", size: "small", variant: "ghost-muted",
+        onPress: () => menus.open(key, { title: t("options.title"), width: 220, sections: [
+          { title: t("options.sort"), items: sorts.map(sort => ({
+            id: sort, title: sortTitle(sort), checked: view.sort === sort, icon: view.sort === sort ? "check" : "bullet-list",
             run: () => setView({ sort }),
           })) },
           { items: [
-            { id: "compact", title: "紧凑视图", icon: "bullet-list", checked: view.compact,
+            { id: "compact", title: t("options.compact"), icon: "bullet-list", checked: view.compact,
               run: () => setView({ compact: !view.compact }) },
-            { id: "select", title: "多选", icon: "checklist", enabled: count > 0 && !selection,
+            { id: "select", title: t("options.select"), icon: "checklist", enabled: count > 0 && !selection,
               run: () => select(new Map()) },
           ] },
         ] }, () => !reader),
@@ -136,7 +139,8 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
       changed.Fire()
       try {
         if ("remove" in edit && !await dialog(() => Dialog.ConfirmAsync({
-          title: "批量移除", body: `确认移除选中的 ${selected.length} 条收藏？`, confirmLabel: "移除", destructive: true,
+          title: t("select.removeTitle"), body: t("select.removeBody", { count: selected.length }),
+          confirmLabel: t("select.removeConfirm"), destructive: true,
         }))) return
         if (selection !== current) return
         const fresh = new Map((await client.list()).entries.map(item => [item.id, item.createdAt]))
@@ -146,7 +150,7 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
         if (selection === current) select()
         invalidate()
       } catch {
-        ctx.services.Toast.Show({ title: "批量修改收藏失败" })
+        ctx.services.Toast.Show({ title: t("toast.batchFailed") })
       } finally {
         batching = false
         changed.Fire()
@@ -154,12 +158,12 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
     }
     return ui.col({ w: "full" }, [
       ui.row({ align: "center", gap: 3, px: 6, py: 4, wrap: true }, [
-        ui.button({ text: full ? "取消全选" : "全选", size: "small", variant: "ghost",
+        ui.button({ text: full ? t("select.none") : t("select.all"), size: "small", variant: "ghost",
           onPress: () => select(full ? new Map() : new Map(rows.map(item => [item.id, item.createdAt]))) }),
-        ui.text(`已选 ${selected.length}`, { size: 12, color: "text-weak", grow: 1 }),
-        ui.button({ key, text: "批量着色", size: "small", disabled, onPress: () => showColors(!bulkPicker) }),
-        ui.button({ text: "批量移除", size: "small", variant: "danger", disabled, onPress: () => batch({ remove: true }) }),
-        ui.button({ text: "完成", size: "small", variant: "ghost", onPress: () => select() }),
+        ui.text(t("select.count", { count: selected.length }), { size: 12, color: "text-weak", grow: 1 }),
+        ui.button({ key, text: t("select.color"), size: "small", disabled, onPress: () => showColors(!bulkPicker) }),
+        ui.button({ text: t("select.remove"), size: "small", variant: "danger", disabled, onPress: () => batch({ remove: true }) }),
+        ui.button({ text: t("select.done"), size: "small", variant: "ghost", onPress: () => select() }),
       ]),
       bulkPicker && !disabled && swatches(ui, selected, key, common, color => batch({ color }), () => showColors(false)),
     ])
@@ -186,7 +190,7 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
         written++
       }
     } catch {
-      ctx.services.Toast.Show({ title: written ? "收藏排序可能只保存了一部分" : "收藏排序保存失败" })
+      ctx.services.Toast.Show({ title: written ? t("toast.orderPartial") : t("toast.orderFailed") })
       if (!written) return
     } finally {
       moving = false
@@ -232,7 +236,7 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
       reader = { item, text: entry.text }
       changed.Fire()
     } catch {
-      if (id === opening) ctx.services.Toast.Show({ title: "无法读取收藏内容" })
+      if (id === opening) ctx.services.Toast.Show({ title: t("toast.readFailed") })
     }
   }
 
@@ -241,7 +245,7 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
       await operation()
       invalidate()
     } catch {
-      ctx.services.Toast.Show({ title: "修改收藏失败" })
+      ctx.services.Toast.Show({ title: t("toast.updateFailed") })
     }
   }
 
@@ -249,7 +253,7 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
     try {
       return await show()
     } catch {
-      ctx.services.Toast.Show({ title: "收藏对话框出错" })
+      ctx.services.Toast.Show({ title: t("toast.dialogFailed") })
       return null
     }
   }
@@ -258,35 +262,36 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
     const entryID = item.id
     const key = optionsKey(item)
     menus.open(key, {
-      title: "收藏操作", width: 204, sections: [
+      title: t("menu.title"), width: 204, sections: [
         { items: [
-          { id: "view", title: "查看全文", icon: "eye", run: () => open(item) },
-          { id: "copy", title: "复制", icon: "copy", async run() {
+          { id: "view", title: t("menu.view"), icon: "eye", run: () => open(item) },
+          { id: "copy", title: t("menu.copy"), icon: "copy", async run() {
             try {
               const { entry } = await client.get({ entryID })
               ctx.services.System.CopyText(entry.text)
             } catch {
-              ctx.services.Toast.Show({ title: "复制收藏失败" })
+              ctx.services.Toast.Show({ title: t("toast.copyFailed") })
             }
           } },
-          { id: "pin", title: item.pinned ? "取消置顶" : "置顶", icon: "reply-favorites:pushpin",
+          { id: "pin", title: item.pinned ? t("menu.unpin") : t("menu.pin"), icon: "reply-favorites:pushpin",
             run: () => write(() => client.update({ entryID, pinned: !item.pinned })) },
-          { id: "rename", title: "改名", icon: "pencil-line", async run() {
+          { id: "rename", title: t("menu.rename"), icon: "pencil-line", async run() {
             const title = await dialog(() => Dialog.PromptAsync({
-              title: "改名", initial: item.title ?? "", placeholder: item.preview, confirmLabel: "保存",
+              title: t("dialog.renameTitle"), initial: item.title ?? "", placeholder: item.preview, confirmLabel: t("dialog.renameSave"),
             }))
             if (title !== null) await write(() => client.update({ entryID, title: title.trim() || null }))
           } },
-          { id: "color", title: "颜色", icon: "outline-text", run() {
+          { id: "color", title: t("menu.color"), icon: "outline-text", run() {
             picker = picker === entryID ? undefined : entryID
             changed.Fire()
             Layout.Focus(picker ? `${key}-${item.color ?? bookmarkColors[0]}` : key)
           } },
         ] },
         { items: [
-          { id: "remove", title: "移除", icon: "trash", danger: true, async run() {
+          { id: "remove", title: t("menu.remove"), icon: "trash", danger: true, async run() {
             const confirmed = await dialog(() => Dialog.ConfirmAsync({
-              title: "移除收藏", body: `确定移除“${item.title || item.preview}”吗？`, confirmLabel: "移除", destructive: true,
+              title: t("dialog.removeTitle"), body: t("dialog.removeBody", { title: item.title || item.preview }),
+              confirmLabel: t("dialog.removeConfirm"), destructive: true,
             }))
             if (confirmed) await write(() => client.remove({ entryID }))
           } },
@@ -376,7 +381,7 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
       toolbar(view, visible.length),
       !!selection && selectionBar(visible),
       visible.length ? ui.col({ grow: 1, minH: 0, scrollY: true, gap: 4, pad: 8 }, projects)
-        : ui.text("没有符合筛选条件的收藏", { color: "text-weak", pad: 16 }),
+        : ui.text(t("empty.filtered"), { color: "text-weak", pad: 16 }),
     ])
   }
 
@@ -385,8 +390,8 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
       menus.close()
       select()
     },
-    id: "favorites", title: "收藏夹", icon, width: 424,
-    mobile: { kind: "drawer", title: "收藏夹", icon, order: 30 },
+    id: "favorites", title: t("plugin.name"), icon, width: 424,
+    mobile: { kind: "drawer", title: t("plugin.name"), icon, order: 30 },
     render(view, props) {
       const mobile = props?.placement === "mobile"
       const version = `${changed.Version()}/${preferences.Version()}/${mobile}`
@@ -398,13 +403,13 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
         })
         return ui.col({ w: "full", h: "full", minH: 0 }, [
           ui.row({ px: 12, py: 10 }, [
-            ui.text("收藏夹", { role: "heading", weight: "semibold" }),
+            ui.text(t("plugin.name"), { role: "heading", weight: "semibold" }),
           ]),
           ui.box({ w: "full", h: 1, fill: "border-weak" }),
-          failed && ui.button({ text: "加载失败，重试", onPress: refresh }),
+          failed && ui.button({ text: t("button.retry"), onPress: refresh }),
           data.entries.length ? list(version, mobile) : !failed && ui.col({ grow: 1, center: true, gap: 8, pad: 16 }, [
             ui.icon(icon, { size: 20, color: "icon-weak" }),
-            ui.text(loaded ? "还没有收藏的回复" : "加载中…", { color: "text-weak" }),
+            ui.text(loaded ? t("empty.none") : t("empty.loading"), { color: "text-weak" }),
           ]),
         ])
       })

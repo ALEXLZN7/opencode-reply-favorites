@@ -1,4 +1,5 @@
 import type { Client } from "./client"
+import { t } from "./messages"
 
 const bookmark = "reply-favorites:bookmark"
 const filled = "reply-favorites:bookmark-filled"
@@ -53,7 +54,7 @@ export function registerActions(ctx: WindowContext, ui: UiLibrary, client: Clien
         favorites.set(key, entry.id)
       }
     } catch {
-      Toast.Show({ title: remove ? "移除收藏失败" : "收藏失败" })
+      Toast.Show({ title: t(remove ? "toast.removeFailed" : "toast.addFailed") })
       return
     } finally {
       pending.delete(key)
@@ -70,7 +71,7 @@ export function registerActions(ctx: WindowContext, ui: UiLibrary, client: Clien
       changed.Version()
       const saved = favorites.has(keyOf(sessionId, messageId))
       return ui.iconButton({
-        key: "favorite-" + sessionId + "-" + messageId, label: saved ? "已收藏" : "收藏到收藏夹",
+        key: "favorite-" + sessionId + "-" + messageId, label: saved ? t("action.saved") : t("action.save"),
         icon: saved ? filled : bookmark, size: "small", variant: "ghost-muted",
         disabled: completed === false,
         onPress: completed === false ? undefined : () => write(sessionId, messageId, saved),
@@ -80,7 +81,7 @@ export function registerActions(ctx: WindowContext, ui: UiLibrary, client: Clien
   for (const remove of [false, true]) {
     ctx.AddMenuItem({
       menu: "session.message", id: remove ? "remove-favorite" : "add-favorite",
-      title: remove ? "移除收藏" : "收藏到收藏夹", icon: remove ? filled : bookmark,
+      title: t(remove ? "action.remove" : "action.save"), icon: remove ? filled : bookmark,
       when: (_, m) => m?.role === "assistant" && favorites.has(keyOf(m.sessionId, m.messageId)) === remove,
       run: (_, m) => {
         if (m?.role === "assistant") return write(m.sessionId, m.messageId, remove)

@@ -1,7 +1,10 @@
 import { expect, test, vi } from "vitest"
 import { registerActions } from "../src/gui/actions"
 import type { Client } from "../src/gui/client"
+import { setLanguage } from "../src/gui/messages"
 import { registerPanel } from "../src/gui/panel"
+
+setLanguage("zh-CN")
 
 const message = { sessionId: "s", messageId: "m", role: "assistant" }
 const entry = { id: "e", sessionID: "s", messageID: "m" }

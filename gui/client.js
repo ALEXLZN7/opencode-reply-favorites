@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.createClient = createClient;
+const messages_1 = require("./messages");
 function createClient(server) {
     async function call(method, input) {
         let res;
@@ -14,7 +15,7 @@ function createClient(server) {
         const body = res.json;
         if (res.ok && body?.output != null)
             return body.output;
-        const message = body?.message ?? res.error ?? `收藏夹 RPC ${method} 失败 (${res.status})`;
+        const message = body?.message ?? res.error ?? (0, messages_1.t)("client.rpcFailed", { method, status: res.status });
         throw Object.assign(new Error(message), { type: body?.type ?? "rpc_error" });
     }
     return {

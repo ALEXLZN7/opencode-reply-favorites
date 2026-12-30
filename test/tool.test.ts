@@ -61,7 +61,7 @@ test("defaults to the last completed assistant reply in each execution session",
   const { tool, list, cleanup } = await fixture()
   onTestFinished(async () => { await cleanup?.() })
   for (const sessionID of ["first", "second"]) {
-    expect(await tool.execute({}, { sessionID })).toEqual({ content: `已收藏：${sessionID} 首行` })
+    expect(await tool.execute({}, { sessionID })).toEqual({ content: `Saved: ${sessionID} 首行` })
   }
   expect((await list()).entries).toMatchObject([
     { sessionID: "first", messageID: "latest" }, { sessionID: "second", messageID: "latest" },
@@ -71,8 +71,8 @@ test("defaults to the last completed assistant reply in each execution session",
 test("explains invalid selections without adding a favorite", async ({ onTestFinished }) => {
   const { tool, list, cleanup } = await fixture()
   onTestFinished(async () => { await cleanup?.() })
-  expect((await tool.execute({ messageID: "user" }, { sessionID: "s" })).content).toContain("助手")
-  expect((await tool.execute({}, { sessionID: "empty" })).content).toContain("没有已完成")
+  expect((await tool.execute({ messageID: "user" }, { sessionID: "s" })).content).toContain("assistant")
+  expect((await tool.execute({}, { sessionID: "empty" })).content).toContain("no finished")
   expect((await list()).entries).toHaveLength(0)
 })
 
@@ -80,7 +80,7 @@ test("explicit messageID overrides latest and retries do not duplicate entries",
   const { tool, list, cleanup } = await fixture()
   onTestFinished(async () => { await cleanup?.() })
   const run = () => tool.execute({ messageID: "old" }, { sessionID: "s" })
-  expect(await run()).toEqual({ content: "已收藏：旧回复" })
-  expect((await run()).content).toContain("已在收藏夹")
+  expect(await run()).toEqual({ content: "Saved: 旧回复" })
+  expect((await run()).content).toContain("Already saved")
   expect((await list()).entries).toMatchObject([{ sessionID: "s", messageID: "old" }])
 })

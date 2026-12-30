@@ -19,28 +19,28 @@ function latestReply(messages: unknown[]) {
 }
 
 const errors = {
-  not_found: "在当前会话中找不到这条消息。",
-  not_assistant: "只能收藏助手回复。",
-  not_completed: "这条助手回复尚未完成或没有正文。",
-  too_large: "这条回复超过 2 MiB，无法收藏。",
+  not_found: "This message was not found in the current session.",
+  not_assistant: "Only assistant replies can be saved.",
+  not_completed: "This assistant reply has not finished or has no text.",
+  too_large: "This reply is larger than 2 MiB and cannot be saved.",
 }
 
 export function registerFavoriteTool(ctx: Pick<Plugin.Context, "tool">, service: Service) {
   return ctx.tool.transform(editor => {
-    editor.namespace({ name: "favorites", description: "收藏助手回复。" })
+    editor.namespace({ name: "favorites", description: "Save assistant replies." })
     editor.add({
       name: "favorite_reply",
-      description: "收藏当前会话的助手回复。省略 messageID 时收藏最近一条已完成的助手回复。",
+      description: "Save an assistant reply from the current session. Without messageID, saves the latest finished assistant reply.",
       input: { type: "object", properties: { messageID: { type: "string" } }, additionalProperties: false },
       options: { namespace: "favorites", codemode: true },
       async execute(input, { sessionID }) {
         try {
           const { messageID } = input as { messageID?: string }
           const id = messageID ?? latestReply((await service.read(sessionID)).messages)
-          if (id === undefined) return { content: "当前会话没有已完成的助手回复。" }
+          if (id === undefined) return { content: "This session has no finished assistant reply yet." }
           const { entry, created } = await service.add({ sessionID, messageID: id })
           const title = entry.title || entry.text.trim().split(/\r?\n/, 1)[0]
-          return { content: `${created ? "已收藏" : "已在收藏夹"}：${title}` }
+          return { content: `${created ? "Saved" : "Already saved"}: ${title}` }
         } catch (error) {
           if (!(error instanceof FavoriteError)) throw error
           return { content: errors[error.kind] }

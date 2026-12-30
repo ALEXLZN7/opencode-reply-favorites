@@ -1,5 +1,8 @@
 import { expect, test } from "vitest"
 import { previewOf, relativeTime } from "../src/gui/format"
+import { setLanguage } from "../src/gui/messages"
+
+setLanguage("zh")
 
 test("preview folds whitespace and reserves one code point for ellipsis", () => {
   expect(previewOf("  a\n \tb  ")).toBe("a b")

@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.registerPanel = registerPanel;
 const colors_1 = require("./colors");
 const menus_1 = require("./menus");
+const messages_1 = require("./messages");
 const order_1 = require("./order");
 const reader_1 = require("./reader");
 const row_1 = require("./row");
@@ -10,7 +11,8 @@ const swatches_1 = require("./swatches");
 const view_1 = require("./view");
 const icon = "reply-favorites:bookmark";
 const filters = ["all", "pinned", ...colors_1.bookmarkColors];
-const sorts = [["newest", "最新收藏"], ["conversation", "对话顺序"], ["manual", "手动"]];
+const sorts = ["newest", "conversation", "manual"];
+const sortTitle = (sort) => (0, messages_1.t)(`sort.${sort}`);
 function byProject(entries) {
     const projects = new Map();
     for (const item of entries) {
@@ -62,7 +64,7 @@ function registerPanel(ctx, ui, client) {
     function filterSwatch(filter, active) {
         const pressed = filter === active;
         const total = (0, order_1.filterEntries)(data.entries, filter).length;
-        const name = filter === "all" ? "全部" : filter === "pinned" ? "置顶" : swatches_1.names[filter] + "色";
+        const name = filter === "all" ? (0, messages_1.t)("filter.all") : filter === "pinned" ? (0, messages_1.t)("filter.pinned") : (0, swatches_1.colorName)(filter);
         let mark;
         if (filter === "all")
             mark = ui.icon(icon, { size: 15, color: pressed ? "icon-strong" : "icon-weak" });
@@ -75,7 +77,8 @@ function registerPanel(ctx, ui, client) {
         }
         return ui.box({
             key: "filter-" + filter, role: "button", focusable: true, cursor: "pointer",
-            label: `${name}${pressed ? "，已选中" : ""}，${total} 条`, help: `${name} ${total}`,
+            label: (0, messages_1.t)("filter.label", { name, selected: pressed ? (0, messages_1.t)("selected") : "", count: total }),
+            help: (0, messages_1.t)("filter.help", { name, count: total }),
             w: 26, h: 26, radius: 13, center: true,
             fill: pressed ? "surface-selected" : undefined, hover: "surface-selected", press: "surface-press",
             onPress: () => setView({ filter }),
@@ -87,16 +90,16 @@ function registerPanel(ctx, ui, client) {
             ...filters.map(filter => filterSwatch(filter, view.filter)),
             ui.box({ grow: 1 }),
             ui.iconButton({
-                key, label: "收藏夹选项", icon: "reply-favorites:options", size: "small", variant: "ghost-muted",
-                onPress: () => menus.open(key, { title: "收藏夹选项", width: 220, sections: [
-                        { title: "排序", items: sorts.map(([sort, title]) => ({
-                                id: sort, title, checked: view.sort === sort, icon: view.sort === sort ? "check" : "bullet-list",
+                key, label: (0, messages_1.t)("options.open"), icon: "reply-favorites:options", size: "small", variant: "ghost-muted",
+                onPress: () => menus.open(key, { title: (0, messages_1.t)("options.title"), width: 220, sections: [
+                        { title: (0, messages_1.t)("options.sort"), items: sorts.map(sort => ({
+                                id: sort, title: sortTitle(sort), checked: view.sort === sort, icon: view.sort === sort ? "check" : "bullet-list",
                                 run: () => setView({ sort }),
                             })) },
                         { items: [
-                                { id: "compact", title: "紧凑视图", icon: "bullet-list", checked: view.compact,
+                                { id: "compact", title: (0, messages_1.t)("options.compact"), icon: "bullet-list", checked: view.compact,
                                     run: () => setView({ compact: !view.compact }) },
-                                { id: "select", title: "多选", icon: "checklist", enabled: count > 0 && !selection,
+                                { id: "select", title: (0, messages_1.t)("options.select"), icon: "checklist", enabled: count > 0 && !selection,
                                     run: () => select(new Map()) },
                             ] },
                     ] }, () => !reader),
@@ -133,7 +136,8 @@ function registerPanel(ctx, ui, client) {
             changed.Fire();
             try {
                 if ("remove" in edit && !await dialog(() => Dialog.ConfirmAsync({
-                    title: "批量移除", body: `确认移除选中的 ${selected.length} 条收藏？`, confirmLabel: "移除", destructive: true,
+                    title: (0, messages_1.t)("select.removeTitle"), body: (0, messages_1.t)("select.removeBody", { count: selected.length }),
+                    confirmLabel: (0, messages_1.t)("select.removeConfirm"), destructive: true,
                 })))
                     return;
                 if (selection !== current)
@@ -149,7 +153,7 @@ function registerPanel(ctx, ui, client) {
                 invalidate();
             }
             catch {
-                ctx.services.Toast.Show({ title: "批量修改收藏失败" });
+                ctx.services.Toast.Show({ title: (0, messages_1.t)("toast.batchFailed") });
             }
             finally {
                 batching = false;
@@ -158,12 +162,12 @@ function registerPanel(ctx, ui, client) {
         }
         return ui.col({ w: "full" }, [
             ui.row({ align: "center", gap: 3, px: 6, py: 4, wrap: true }, [
-                ui.button({ text: full ? "取消全选" : "全选", size: "small", variant: "ghost",
+                ui.button({ text: full ? (0, messages_1.t)("select.none") : (0, messages_1.t)("select.all"), size: "small", variant: "ghost",
                     onPress: () => select(full ? new Map() : new Map(rows.map(item => [item.id, item.createdAt]))) }),
-                ui.text(`已选 ${selected.length}`, { size: 12, color: "text-weak", grow: 1 }),
-                ui.button({ key, text: "批量着色", size: "small", disabled, onPress: () => showColors(!bulkPicker) }),
-                ui.button({ text: "批量移除", size: "small", variant: "danger", disabled, onPress: () => batch({ remove: true }) }),
-                ui.button({ text: "完成", size: "small", variant: "ghost", onPress: () => select() }),
+                ui.text((0, messages_1.t)("select.count", { count: selected.length }), { size: 12, color: "text-weak", grow: 1 }),
+                ui.button({ key, text: (0, messages_1.t)("select.color"), size: "small", disabled, onPress: () => showColors(!bulkPicker) }),
+                ui.button({ text: (0, messages_1.t)("select.remove"), size: "small", variant: "danger", disabled, onPress: () => batch({ remove: true }) }),
+                ui.button({ text: (0, messages_1.t)("select.done"), size: "small", variant: "ghost", onPress: () => select() }),
             ]),
             bulkPicker && !disabled && (0, swatches_1.swatches)(ui, selected, key, common, color => batch({ color }), () => showColors(false)),
         ]);
@@ -192,7 +196,7 @@ function registerPanel(ctx, ui, client) {
             }
         }
         catch {
-            ctx.services.Toast.Show({ title: written ? "收藏排序可能只保存了一部分" : "收藏排序保存失败" });
+            ctx.services.Toast.Show({ title: written ? (0, messages_1.t)("toast.orderPartial") : (0, messages_1.t)("toast.orderFailed") });
             if (!written)
                 return;
         }
@@ -246,7 +250,7 @@ function registerPanel(ctx, ui, client) {
         }
         catch {
             if (id === opening)
-                ctx.services.Toast.Show({ title: "无法读取收藏内容" });
+                ctx.services.Toast.Show({ title: (0, messages_1.t)("toast.readFailed") });
         }
     }
     async function write(operation) {
@@ -255,7 +259,7 @@ function registerPanel(ctx, ui, client) {
             invalidate();
         }
         catch {
-            ctx.services.Toast.Show({ title: "修改收藏失败" });
+            ctx.services.Toast.Show({ title: (0, messages_1.t)("toast.updateFailed") });
         }
     }
     async function dialog(show) {
@@ -263,7 +267,7 @@ function registerPanel(ctx, ui, client) {
             return await show();
         }
         catch {
-            ctx.services.Toast.Show({ title: "收藏对话框出错" });
+            ctx.services.Toast.Show({ title: (0, messages_1.t)("toast.dialogFailed") });
             return null;
         }
     }
@@ -271,37 +275,38 @@ function registerPanel(ctx, ui, client) {
         const entryID = item.id;
         const key = (0, row_1.optionsKey)(item);
         menus.open(key, {
-            title: "收藏操作", width: 204, sections: [
+            title: (0, messages_1.t)("menu.title"), width: 204, sections: [
                 { items: [
-                        { id: "view", title: "查看全文", icon: "eye", run: () => open(item) },
-                        { id: "copy", title: "复制", icon: "copy", async run() {
+                        { id: "view", title: (0, messages_1.t)("menu.view"), icon: "eye", run: () => open(item) },
+                        { id: "copy", title: (0, messages_1.t)("menu.copy"), icon: "copy", async run() {
                                 try {
                                     const { entry } = await client.get({ entryID });
                                     ctx.services.System.CopyText(entry.text);
                                 }
                                 catch {
-                                    ctx.services.Toast.Show({ title: "复制收藏失败" });
+                                    ctx.services.Toast.Show({ title: (0, messages_1.t)("toast.copyFailed") });
                                 }
                             } },
-                        { id: "pin", title: item.pinned ? "取消置顶" : "置顶", icon: "reply-favorites:pushpin",
+                        { id: "pin", title: item.pinned ? (0, messages_1.t)("menu.unpin") : (0, messages_1.t)("menu.pin"), icon: "reply-favorites:pushpin",
                             run: () => write(() => client.update({ entryID, pinned: !item.pinned })) },
-                        { id: "rename", title: "改名", icon: "pencil-line", async run() {
+                        { id: "rename", title: (0, messages_1.t)("menu.rename"), icon: "pencil-line", async run() {
                                 const title = await dialog(() => Dialog.PromptAsync({
-                                    title: "改名", initial: item.title ?? "", placeholder: item.preview, confirmLabel: "保存",
+                                    title: (0, messages_1.t)("dialog.renameTitle"), initial: item.title ?? "", placeholder: item.preview, confirmLabel: (0, messages_1.t)("dialog.renameSave"),
                                 }));
                                 if (title !== null)
                                     await write(() => client.update({ entryID, title: title.trim() || null }));
                             } },
-                        { id: "color", title: "颜色", icon: "outline-text", run() {
+                        { id: "color", title: (0, messages_1.t)("menu.color"), icon: "outline-text", run() {
                                 picker = picker === entryID ? undefined : entryID;
                                 changed.Fire();
                                 Layout.Focus(picker ? `${key}-${item.color ?? colors_1.bookmarkColors[0]}` : key);
                             } },
                     ] },
                 { items: [
-                        { id: "remove", title: "移除", icon: "trash", danger: true, async run() {
+                        { id: "remove", title: (0, messages_1.t)("menu.remove"), icon: "trash", danger: true, async run() {
                                 const confirmed = await dialog(() => Dialog.ConfirmAsync({
-                                    title: "移除收藏", body: `确定移除“${item.title || item.preview}”吗？`, confirmLabel: "移除", destructive: true,
+                                    title: (0, messages_1.t)("dialog.removeTitle"), body: (0, messages_1.t)("dialog.removeBody", { title: item.title || item.preview }),
+                                    confirmLabel: (0, messages_1.t)("dialog.removeConfirm"), destructive: true,
                                 }));
                                 if (confirmed)
                                     await write(() => client.remove({ entryID }));
@@ -393,7 +398,7 @@ function registerPanel(ctx, ui, client) {
             toolbar(view, visible.length),
             !!selection && selectionBar(visible),
             visible.length ? ui.col({ grow: 1, minH: 0, scrollY: true, gap: 4, pad: 8 }, projects)
-                : ui.text("没有符合筛选条件的收藏", { color: "text-weak", pad: 16 }),
+                : ui.text((0, messages_1.t)("empty.filtered"), { color: "text-weak", pad: 16 }),
         ]);
     }
     ctx.AddPanel({
@@ -401,8 +406,8 @@ function registerPanel(ctx, ui, client) {
             menus.close();
             select();
         },
-        id: "favorites", title: "收藏夹", icon, width: 424,
-        mobile: { kind: "drawer", title: "收藏夹", icon, order: 30 },
+        id: "favorites", title: (0, messages_1.t)("plugin.name"), icon, width: 424,
+        mobile: { kind: "drawer", title: (0, messages_1.t)("plugin.name"), icon, order: 30 },
         render(view, props) {
             const mobile = props?.placement === "mobile";
             const version = `${changed.Version()}/${preferences.Version()}/${mobile}`;
@@ -416,13 +421,13 @@ function registerPanel(ctx, ui, client) {
                     });
                 return ui.col({ w: "full", h: "full", minH: 0 }, [
                     ui.row({ px: 12, py: 10 }, [
-                        ui.text("收藏夹", { role: "heading", weight: "semibold" }),
+                        ui.text((0, messages_1.t)("plugin.name"), { role: "heading", weight: "semibold" }),
                     ]),
                     ui.box({ w: "full", h: 1, fill: "border-weak" }),
-                    failed && ui.button({ text: "加载失败，重试", onPress: refresh }),
+                    failed && ui.button({ text: (0, messages_1.t)("button.retry"), onPress: refresh }),
                     data.entries.length ? list(version, mobile) : !failed && ui.col({ grow: 1, center: true, gap: 8, pad: 16 }, [
                         ui.icon(icon, { size: 20, color: "icon-weak" }),
-                        ui.text(loaded ? "还没有收藏的回复" : "加载中…", { color: "text-weak" }),
+                        ui.text(loaded ? (0, messages_1.t)("empty.none") : (0, messages_1.t)("empty.loading"), { color: "text-weak" }),
                     ]),
                 ]);
             });

@@ -1,5 +1,8 @@
 import { afterEach, expect, test, vi } from "vitest"
 import { jump } from "../src/gui/jump"
+import { setLanguage } from "../src/gui/messages"
+
+setLanguage("zh")
 
 const item = {
   id: "e", sessionID: "s", projectID: "p", messageID: "m", createdAt: 0,

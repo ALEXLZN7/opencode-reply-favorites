@@ -1,8 +1,11 @@
 import { expect, test, vi } from "vitest"
 import { renderRow } from "../src/gui/row"
+import { setLanguage } from "../src/gui/messages"
 import { registerPanel } from "../src/gui/panel"
 import type { Client } from "../src/gui/client"
 import { defaultView } from "../src/gui/view"
+
+setLanguage("zh")
 
 const item = {
   id: "e", projectID: "p", sessionID: "s", messageID: "m", createdAt: Date.now(),

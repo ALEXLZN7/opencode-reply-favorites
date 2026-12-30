@@ -1,3 +1,4 @@
+import { t } from "./messages"
 import type { Entry, EntrySummary, Groups } from "./types"
 
 type Target = { entryID: string }
@@ -15,7 +16,7 @@ export function createClient(server: ServerService) {
     }
     const body = res.json
     if (res.ok && body?.output != null) return body.output
-    const message = body?.message ?? res.error ?? `收藏夹 RPC ${method} 失败 (${res.status})`
+    const message = body?.message ?? res.error ?? t("client.rpcFailed", { method, status: res.status })
     throw Object.assign(new Error(message), { type: body?.type ?? "rpc_error" })
   }
 

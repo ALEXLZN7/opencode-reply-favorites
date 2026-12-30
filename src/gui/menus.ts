@@ -1,3 +1,5 @@
+import { t } from "./messages"
+
 export type MenuAction = {
   id: string
   title: string
@@ -35,7 +37,7 @@ export function registerMenus(ctx: WindowContext, ui: UiLibrary) {
     const key = `${id}-${item.id}`
     const current = () => active === request && Popover.IsOpen(id)
     return ui.row({
-      key, role: "button", label: item.title + (item.checked ? "，已选中" : ""),
+      key, role: "button", label: item.title + (item.checked ? t("selected") : ""),
       w: "full", h: 28, px: 12, gap: 8, radius: 4, align: "center",
       disabled: !enabled, focusable: enabled, opacity: enabled ? 1 : 0.45,
       hover: enabled ? "surface-hover" : undefined, press: enabled ? "surface-press" : undefined,

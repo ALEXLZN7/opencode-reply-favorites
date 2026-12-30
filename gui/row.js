@@ -4,6 +4,7 @@ exports.optionsKey = optionsKey;
 exports.dragGroup = dragGroup;
 exports.renderRow = renderRow;
 const format_1 = require("./format");
+const messages_1 = require("./messages");
 function optionsKey(item) {
     return `favorite-${item.id}-options`;
 }
@@ -39,11 +40,11 @@ function renderRow(ui, item, opts) {
             !compact && ui.text((0, format_1.relativeTime)(item.createdAt, Date.now()), { size: 12, color: "text-weak" }),
         ]),
         opts.onToggle && ui.checkbox({
-            key: key + "-check", text: "", label: "选择" + title, checked: selected, onChange: opts.onToggle,
+            key: key + "-check", text: "", label: (0, messages_1.t)("row.select", { title }), checked: selected, onChange: opts.onToggle,
         }),
-        !opts.onToggle && ui.iconButton({ key: key + "-view", icon: "eye", label: "查看全文", size: "small", variant: "ghost-muted", onPress: onOpen }),
+        !opts.onToggle && ui.iconButton({ key: key + "-view", icon: "eye", label: (0, messages_1.t)("row.view"), size: "small", variant: "ghost-muted", onPress: onOpen }),
         !opts.onToggle && ui.iconButton({
-            key: optionsKey(item), icon: "reply-favorites:options", label: "更多操作", size: "small",
+            key: optionsKey(item), icon: "reply-favorites:options", label: (0, messages_1.t)("row.more"), size: "small",
             variant: "ghost-muted", disabled: opts.menuDisabled, onPress: onMenu,
         }),
     ]);

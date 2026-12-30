@@ -3,18 +3,25 @@ import ui = require("@opencode/ui")
 
 import { registerActions } from "./actions"
 import { createClient } from "./client"
+import { setLanguage, t } from "./messages"
 import { registerPanel } from "./panel"
 
 export = plugin.defineWindow(ctx => {
-  const { Server, Layout, Sessions } = ctx.services
+  const { Server, Layout, Sessions, I18n } = ctx.services
+  const useInterfaceLanguage = () => setLanguage(I18n?.Locale?.().tag ?? I18n?.Locale?.().id)
+  useInterfaceLanguage()
   const client = createClient(Server)
   const signal = registerPanel(ctx, ui, client)
   registerActions(ctx, ui, client, signal)
+  I18n?.Changed?.Connect(() => {
+    useInterfaceLanguage()
+    signal.Fire()
+  })
   const run = () => Layout.OpenPanel("favorites", { sessionId: Sessions.Routed()?.id })
-  ctx.AddCommand({ id: "open", title: "打开收藏夹", group: "收藏夹", bind: "ctrl+shift+f", run })
+  ctx.AddCommand({ id: "open", title: t("command.open"), group: t("plugin.name"), bind: "ctrl+shift+f", run })
   ctx.AddTitlebarItem({
     id: "open",
-    show: () => ({ icon: "reply-favorites:bookmark", label: "收藏夹" }),
+    show: () => ({ icon: "reply-favorites:bookmark", label: t("plugin.name") }),
     run,
   })
 })

@@ -1,5 +1,5 @@
 id = "reply-favorites"
-name = "收藏夹"
+name = "Reply Favorites"
 version = "1.0.0"
 contract = "1.23"
 capabilities = ["server-rpc"]

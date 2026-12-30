@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.registerActions = registerActions;
+const messages_1 = require("./messages");
 const bookmark = "reply-favorites:bookmark";
 const filled = "reply-favorites:bookmark-filled";
 // Spec §5: the dedupe key is sessionID + messageID; a forked session is a separate session.
@@ -59,7 +60,7 @@ function registerActions(ctx, ui, client, signal) {
             }
         }
         catch {
-            Toast.Show({ title: remove ? "移除收藏失败" : "收藏失败" });
+            Toast.Show({ title: (0, messages_1.t)(remove ? "toast.removeFailed" : "toast.addFailed") });
             return;
         }
         finally {
@@ -77,7 +78,7 @@ function registerActions(ctx, ui, client, signal) {
             changed.Version();
             const saved = favorites.has(keyOf(sessionId, messageId));
             return ui.iconButton({
-                key: "favorite-" + sessionId + "-" + messageId, label: saved ? "已收藏" : "收藏到收藏夹",
+                key: "favorite-" + sessionId + "-" + messageId, label: saved ? (0, messages_1.t)("action.saved") : (0, messages_1.t)("action.save"),
                 icon: saved ? filled : bookmark, size: "small", variant: "ghost-muted",
                 disabled: completed === false,
                 onPress: completed === false ? undefined : () => write(sessionId, messageId, saved),
@@ -87,7 +88,7 @@ function registerActions(ctx, ui, client, signal) {
     for (const remove of [false, true]) {
         ctx.AddMenuItem({
             menu: "session.message", id: remove ? "remove-favorite" : "add-favorite",
-            title: remove ? "移除收藏" : "收藏到收藏夹", icon: remove ? filled : bookmark,
+            title: (0, messages_1.t)(remove ? "action.remove" : "action.save"), icon: remove ? filled : bookmark,
             when: (_, m) => m?.role === "assistant" && favorites.has(keyOf(m.sessionId, m.messageId)) === remove,
             run: (_, m) => {
                 if (m?.role === "assistant")

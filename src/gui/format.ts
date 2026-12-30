@@ -1,3 +1,5 @@
+import { t } from "./messages"
+
 export function previewOf(text: string, max = 160): string {
   if (max <= 0) return ""
   const clean = text.trim().replace(/\s+/g, " ")
@@ -7,10 +9,10 @@ export function previewOf(text: string, max = 160): string {
 
 export function relativeTime(ms: number, now: number): string {
   const minutes = Math.floor((now - ms) / 60000)
-  if (minutes < 1) return "刚刚"
-  if (minutes < 60) return `${minutes} 分钟前`
-  if (minutes < 1440) return `${Math.floor(minutes / 60)} 小时前`
-  if (minutes < 30 * 1440) return `${Math.floor(minutes / 1440)} 天前`
+  if (minutes < 1) return t("time.justNow")
+  if (minutes < 60) return t("time.minutesAgo", { count: minutes })
+  if (minutes < 1440) return t("time.hoursAgo", { count: Math.floor(minutes / 60) })
+  if (minutes < 30 * 1440) return t("time.daysAgo", { count: Math.floor(minutes / 1440) })
   const date = new Date(ms)
   const pad = (n: number) => String(n).padStart(2, "0")
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`

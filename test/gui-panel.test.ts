@@ -1,7 +1,10 @@
 import { expect, test, vi } from "vitest"
 import { createClient } from "../src/gui/client"
+import { setLanguage } from "../src/gui/messages"
 import { registerPanel } from "../src/gui/panel"
 import { defaultView } from "../src/gui/view"
+
+setLanguage("zh")
 
 const empty = { entries: [], groups: { projects: {} } }
 

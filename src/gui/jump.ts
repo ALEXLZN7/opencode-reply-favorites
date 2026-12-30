@@ -1,8 +1,9 @@
+import { t } from "./messages"
 import type { EntrySummary } from "./types"
 
 export function jump(ctx: WindowContext, item: EntrySummary & { alive?: boolean }, isAlive?: (item: EntrySummary) => boolean): void {
   const { Timeline, Toast } = ctx.services
-  const fail = () => { Toast.Show({ title: "无法定位到原消息，收藏内容仍可查看" }) }
+  const fail = () => { Toast.Show({ title: t("toast.jumpFailed") }) }
 
   const seek = () => Timeline.ScrollToMessage(item.sessionID, item.messageID, { highlight: true })
   function attempt(retries: number) {

@@ -3,7 +3,10 @@ import { registerMenus } from "../src/gui/menus"
 import { registerPanel } from "../src/gui/panel"
 import type { Client } from "../src/gui/client"
 import { inkFor, palette } from "../src/gui/colors"
+import { setLanguage } from "../src/gui/messages"
 import { swatches } from "../src/gui/swatches"
+
+setLanguage("zh")
 
 function host() {
   const ui = {
