@@ -26,9 +26,11 @@ async function fixture() {
           id, type: "assistant", time: { completed: 1 }, content: [{ type: "text", text }],
         })
         const pending = { ...reply("pending", "正在生成"), time: {} }
+        const user = (id: string) => ({ id, type: "user", text: "提问" })
         return sessionID === "empty" ? [pending] : [
-          reply("old", "旧回复"), reply("latest", `${sessionID} 首行\n第二行`),
-          { ...reply("user", "提问"), type: "user" }, reply("blank", " "), pending,
+          reply("old", "旧回复"), user("question-old"),
+          reply("latest", `${sessionID} 首行\n第二行`), user("user"),
+          reply("blank", " "), pending,
         ]
       },
     },

@@ -82,12 +82,16 @@ export function createService(deps: Dependencies) {
     add(input: { sessionID: string; messageID: string }) {
       return write(async () => {
         const { sessionID, messageID } = input
-        const existing = await store.findByMessage(sessionID, messageID)
-        if (existing) return { entry: existing, created: false }
+        const direct = await store.findByMessage(sessionID, messageID)
+        if (direct) return { entry: direct, created: false }
         const source = await deps.read(sessionID)
         const result = await buildEntry(input, { ...deps, read: async () => source })
         if (!result.ok) throw new FavoriteError(result.error.kind)
         const { entry } = result
+        // The entry's messageID is the reply's canonical id, so a second add through another step
+        // of the same turn finds the one snapshot instead of creating a duplicate.
+        const existing = await store.findByMessage(sessionID, entry.messageID)
+        if (existing) return { entry: existing, created: false }
         const before = await store.getGroups()
         const id = entry.projectID
         const old = Object.hasOwn(before.projects, id) ? before.projects[id] : undefined

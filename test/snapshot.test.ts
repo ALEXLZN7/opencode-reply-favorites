@@ -103,3 +103,49 @@ test("counts text stored both in parts and in the preview before requesting iden
   expect(result.ok).toBe(false)
   expect(result).toEqual({ ok: false, error: { kind: "too_large" } })
 })
+
+// The host's message footer passes the turn's first assistant message, which is often a tool
+// step with no text; the snapshot must still come from the turn's final finished text.
+function turn(messages: unknown[], messageID: string) {
+  return buildEntry({ sessionID: "session", messageID }, {
+    read: async () => ({ messages, projectID: "p" }),
+    now: () => 30, newId: () => "favorite",
+  })
+}
+
+test("any step of a turn resolves to the turn's first message and the last finished text", async () => {
+  const messages = [
+    user,
+    { id: "step-1", type: "assistant", time: { completed: 1 }, content: [{ type: "tool" }] },
+    { id: "step-2", type: "assistant", time: { completed: 2 }, content: [{ type: "reasoning", text: "think" }, { type: "text", text: "draft" }] },
+    { id: "step-3", type: "assistant", time: { completed: 3 }, content: [{ type: "tool" }] },
+    { id: "step-4", type: "assistant", time: { completed: 4 }, content: [{ type: "text", text: "final" }] },
+    { id: "idle", type: "idle" },
+  ]
+  for (const id of ["step-1", "step-4"]) {
+    const result = await turn(messages, id)
+    expect(result.ok && { messageID: result.entry.messageID, text: result.entry.text }).toEqual({ messageID: "step-1", text: "final" })
+  }
+})
+
+test("a system notice inside a turn does not split it", async () => {
+  const messages = [
+    user,
+    { id: "step-1", type: "assistant", time: { completed: 1 }, content: [{ type: "tool" }] },
+    { id: "notice", type: "system", text: "catalog updated" },
+    { id: "step-2", type: "assistant", time: { completed: 2 }, content: [{ type: "text", text: "answer" }] },
+  ]
+  const result = await turn(messages, "step-1")
+  expect(result.ok && [result.entry.messageID, result.entry.text]).toEqual(["step-1", "answer"])
+})
+
+test("a turn without finished text is rejected even after an earlier reply", async () => {
+  const messages = [
+    user,
+    { id: "answer", type: "assistant", time: { completed: 1 }, content: [{ type: "text", text: "earlier" }] },
+    { id: "next", type: "user", text: "more" },
+    { id: "tool-only", type: "assistant", time: { completed: 2 }, content: [{ type: "tool" }] },
+  ]
+  expect(await turn(messages, "tool-only")).toEqual({ ok: false, error: { kind: "not_completed" } })
+  expect(await turn(messages, "answer")).toMatchObject({ ok: true, entry: { messageID: "answer", text: "earlier" } })
+})

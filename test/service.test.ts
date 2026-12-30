@@ -44,11 +44,16 @@ function fixture(onEmit?: () => void) {
       reads++
       return {
         projectID: "p", project, title: "Original",
-        messages: (compacted ? ["summary"] : ["a", "b", "c", "pending", "huge", "user"]).map(id => ({
-          id, type: id === "user" ? "user" : "assistant",
-          time: id === "pending" ? {} : { completed: 1 },
-          content: [{ type: "text", text: id === "huge" ? "x".repeat(2100000) : "First\n  " + id.repeat(200) }],
-        })),
+        // Each reply sits in its own turn; a turn is a run of assistant steps between user messages.
+        messages: (compacted ? ["summary"] : ["a", "b", "c", "pending", "huge", "user"]).flatMap(id => {
+          if (id === "user") return [{ id, type: "user", text: "question" }]
+          const message = {
+            id, type: "assistant",
+            time: id === "pending" ? {} : { completed: 1 },
+            content: [{ type: "text", text: id === "huge" ? "x".repeat(2100000) : "First\n  " + id.repeat(200) }],
+          }
+          return [{ id: "question-" + id, type: "user", text: "question" }, message]
+        }),
       }
     },
   })
@@ -285,4 +290,35 @@ test("default title is bounded to 80 Unicode code points without changing custom
   const title = "X".repeat(100)
   await service.update({ entryID: entry.id, title })
   expect((await service.list()).entries[0]?.title).toBe(title)
+})
+
+test("a second add through another step of the same turn reuses the snapshot", async () => {
+  const entries = new Map<string, Entry>()
+  let groups: Groups = { projects: {} }
+  let emits = 0
+  const store: FavoritesStore = {
+    getGroups: async () => structuredClone(groups),
+    setGroups: async value => { groups = structuredClone(value) },
+    getEntry: async id => structuredClone(entries.get(id)),
+    putEntry: async entry => { entries.set(entry.id, structuredClone(entry)) },
+    deleteEntry: async id => { entries.delete(id) },
+    listEntries: async () => [...entries.values()],
+    findByMessage: async (s, m) => [...entries.values()].find(e => e.sessionID === s && e.messageID === m),
+  }
+  const messages = [
+    { id: "q", type: "user", text: "question" },
+    { id: "step-1", type: "assistant", time: { completed: 1 }, content: [{ type: "tool" }] },
+    { id: "step-2", type: "assistant", time: { completed: 2 }, content: [{ type: "text", text: "final answer" }] },
+  ]
+  const service = createService({
+    store, now: () => 10, newId: () => "fav-1", emit: () => { emits++ },
+    live: async () => ({ projects: [], sessions: [] }),
+    read: async () => ({ messages, projectID: "p", title: "title", project: { id: "p", canonical: "/work" } }),
+  })
+  const first = await service.add({ sessionID: "s", messageID: "step-1" })
+  expect(first).toMatchObject({ created: true, entry: { messageID: "step-1", text: "final answer" } })
+  const second = await service.add({ sessionID: "s", messageID: "step-2" })
+  expect(second).toEqual({ created: false, entry: first.entry })
+  expect(emits).toBe(1)
+  expect(entries.size).toBe(1)
 })
