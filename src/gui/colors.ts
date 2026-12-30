@@ -1,12 +1,13 @@
-// Palette from TrogloClanker/opencode-bookmarks (MIT); see THIRD-PARTY-NOTICES.txt.
 import type { EntryColor } from "./types"
 
 export const bookmarkColors = ["red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"] as const
-export const palette = {
-  red: ["#ff736c", "#b62420"], orange: ["#ffab40", "#9d4c00"], yellow: ["#f1da57", "#796400"],
-  green: ["#7bdc85", "#167039"], cyan: ["#46def1", "#006e7e"], blue: ["#81adff", "#1858b6"],
-  purple: ["#bd95ff", "#6a36b1"], pink: ["#ff88c8", "#a61d68"],
-} as const
+
+// OpenCode's built-in avatar colors, the set the project color picker draws its swatches with.
+// They are theme tokens, so the swatches follow the active theme without resolving hex values.
+export const palette: Record<EntryColor, SemanticToken> = {
+  red: "avatar-red", orange: "avatar-orange", yellow: "avatar-yellow", green: "avatar-green",
+  cyan: "avatar-cyan", blue: "avatar-blue", purple: "avatar-purple", pink: "avatar-pink",
+}
 
 function rgb(hex: string) {
   return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
@@ -37,8 +38,8 @@ export function checkInk(surface: string) {
 
 export type Surface = { dark: boolean; surface: string }
 
-export function inkFor(color: EntryColor, { dark, surface }: Surface): string {
-  const base = palette[color][dark ? 0 : 1]
+/** The lightest or darkest variant of `base` that reaches 4.5:1 on `surface`. */
+export function inkFor(base: string, surface: string): string {
   const bg = luminance(surface) + 0.05
   function readable(hex: string) {
     const fg = luminance(hex) + 0.05

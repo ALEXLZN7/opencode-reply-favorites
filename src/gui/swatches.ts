@@ -1,12 +1,11 @@
-import { bookmarkColors, checkInk, inkFor, type Surface } from "./colors"
+import { bookmarkColors, palette } from "./colors"
 import type { EntryColor, EntrySummary } from "./types"
 
 export const names = { red: "红", orange: "橙", yellow: "黄", green: "绿", cyan: "青", blue: "蓝", purple: "紫", pink: "粉" }
 
 export function swatches(
   ui: UiLibrary, items: readonly Pick<EntrySummary, "color">[], triggerKey: string,
-  current: EntryColor | null, onPick: (color: EntryColor | null) => void,
-  theme: Surface = { dark: true, surface: "#161616" }, cancel?: () => void,
+  current: EntryColor | null, onPick: (color: EntryColor | null) => void, cancel?: () => void,
 ) {
   function button(color: EntryColor | null, label: string, child: UiNode) {
     return ui.box({
@@ -21,12 +20,9 @@ export function swatches(
     wrap: true, gap: 2, pl: 12, pr: 4, pb: 10, focusGroup: true, focusReturn: triggerKey,
     keys: ["Escape"], onKey: cancel,
   }, [
-    ...bookmarkColors.map(color => {
-      const ink = inkFor(color, theme)
-      return button(color, names[color] + "色", ui.box({ w: 16, h: 16, radius: 8, center: true, fill: ui.hex(ink) }, [
-        color === current && ui.icon("check", { size: 16, color: ui.hex(checkInk(ink)) }),
-      ]))
-    }),
+    ...bookmarkColors.map(color => button(color, names[color] + "色", ui.box({
+      w: 16, h: 16, radius: 4, center: true, fill: palette[color],
+    }, [color === current && ui.icon("check", { size: 16, color: "avatar-text" })]))),
     items.some(item => item.color) && button(null, "清除颜色", ui.icon("reset", { size: 14, color: "icon-base" })),
   ])
 }

@@ -81,7 +81,8 @@ async function openReader(project: boolean, session: boolean) {
   expect(list.count).toBe(1)
   expect(list.rowKey(0)).toBe("e")
   list.renderRow(0)
-  const main = ui.col.mock.calls.map(([p]) => p).find(p => "role" in p && p.role === "button") as Parameters<UiLibrary["col"]>[0]
+  const main = ui.col.mock.calls.map(([p]) => p)
+    .find(p => "role" in p && p.role === "button" && (p as { label?: unknown }).label === "标题") as Parameters<UiLibrary["col"]>[0]
   expect(main).toMatchObject({ disabled: !(project && session) })
   if (project && session) await main!.onPress!({} as UiEvent)
   else {

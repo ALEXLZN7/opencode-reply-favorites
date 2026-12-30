@@ -1,4 +1,4 @@
-opencode-bookmarks (color palette in src/gui/colors.ts; GUI interactions adapted from the source excerpts recorded in docs/reference/bookmarks-ui-notes.md)
+opencode-bookmarks (GUI interactions and layout adapted from the source excerpts recorded in docs/reference/bookmarks-ui-notes.md)
 Source: https://github.com/TrogloClanker/opencode-bookmarks
 
 MIT License

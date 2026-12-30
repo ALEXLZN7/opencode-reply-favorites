@@ -9,27 +9,29 @@ function light(hex: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
-test("eight named inks preserve the cyan bases on high contrast surfaces", () => {
+test("the eight colors are OpenCode's built-in avatar tokens", () => {
   expect(bookmarkColors).toHaveLength(8)
   expect(Object.keys(palette)).toEqual(bookmarkColors)
-  expect(palette.cyan).toEqual(["#46def1", "#006e7e"])
-  expect(inkFor("cyan", { dark: true, surface: "#161616ff" })).toBe("#46def1")
-  expect(inkFor("cyan", { dark: false, surface: "#ffffff" })).toBe("#006e7e")
+  expect(palette).toEqual({
+    red: "avatar-red", orange: "avatar-orange", yellow: "avatar-yellow", green: "avatar-green",
+    cyan: "avatar-cyan", blue: "avatar-blue", purple: "avatar-purple", pink: "avatar-pink",
+  })
 })
 
-test("hover alpha is composited before checking yellow contrast", () => {
+test("readable bases are kept and hover alpha is composited before checking contrast", () => {
+  expect(inkFor("#46def1", "#161616")).toBe("#46def1")
   const surface = composite("#e4e4e4ff", "#0000000a")
   expect(surface).toBe("#dbdbdb")
   expect(composite("#161616ff", "#ffffff0f")).toBe("#242424")
   expect(composite("#161616", "#123456")).toBe("#123456")
   const contrast = (hex: string) => (light(surface) + 0.05) / (light(hex) + 0.05)
-  expect(contrast(palette.yellow[1])).toBeLessThan(4.5)
-  expect(contrast(inkFor("yellow", { dark: false, surface }))).toBeGreaterThanOrEqual(4.5)
+  expect(contrast("#b8a300")).toBeLessThan(4.5)
+  expect(contrast(inkFor("#b8a300", surface))).toBeGreaterThanOrEqual(4.5)
 })
 
 test.each(["#161616", "#ffffff", "#777777", "#757575", "#906435"])("rounded ink meets WCAG on %s", surface => {
-  for (const dark of [true, false]) for (const color of bookmarkColors) {
-    const ink = inkFor(color, { dark, surface })
+  for (const base of ["#ff736c", "#ffab40", "#f1da57", "#7bdc85", "#46def1", "#81adff", "#bd95ff", "#ff88c8", "#8a8a8a"]) {
+    const ink = inkFor(base, surface)
     expect(ink).toMatch(/^#[a-f0-9]{6}$/i)
     const a = light(ink), b = light(surface)
     expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(4.5)

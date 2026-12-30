@@ -62,17 +62,34 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
     select()
   }
 
+  // Filters show the palette itself instead of color names: OpenCode's built-in avatar swatches
+  // for the eight colors, the pin icon for pinned, the bookmark icon for everything. The pressed
+  // filter keeps a filled halo and a check on the swatch.
+  function filterSwatch(filter: (typeof filters)[number], active: View["filter"]) {
+    const pressed = filter === active
+    const total = filterEntries(data.entries, filter).length
+    const name = filter === "all" ? "全部" : filter === "pinned" ? "置顶" : names[filter] + "色"
+    let mark: UiNode
+    if (filter === "all") mark = ui.icon(icon, { size: 15, color: pressed ? "icon-strong" : "icon-weak" })
+    else if (filter === "pinned") mark = ui.icon("reply-favorites:pushpin", { size: 15, color: pressed ? "icon-strong" : "icon-weak" })
+    else {
+      mark = ui.box({
+        w: 16, h: 16, radius: 4, center: true, fill: palette[filter],
+      }, [pressed && ui.icon("check", { size: 16, color: "avatar-text" })])
+    }
+    return ui.box({
+      key: "filter-" + filter, role: "button", focusable: true, cursor: "pointer",
+      label: `${name}${pressed ? "，已选中" : ""}，${total} 条`, help: `${name} ${total}`,
+      w: 26, h: 26, radius: 13, center: true,
+      fill: pressed ? "surface-selected" : undefined, hover: "surface-selected", press: "surface-press",
+      onPress: () => setView({ filter }),
+    }, [mark])
+  }
+
   function toolbar(view: View, count: number) {
     const key = "favorites-options"
     return ui.row({ px: 10, py: 6, gap: 3, align: "center", wrap: true }, [
-      ...filters.map(filter => {
-        const label = filter === "all" ? "全部" : filter === "pinned" ? "置顶" : names[filter] + "色"
-        const pressed = filter === view.filter
-        return ui.button({
-          key: "filter-" + filter, text: `${label}  ${filterEntries(data.entries, filter).length}`,
-          size: "small", pressed, variant: pressed ? "neutral" : "ghost-muted", onPress: () => setView({ filter }),
-        })
-      }),
+      ...filters.map(filter => filterSwatch(filter, view.filter)),
       ui.box({ grow: 1 }),
       ui.iconButton({
         key, label: "收藏夹选项", icon: "reply-favorites:options", size: "small", variant: "ghost-muted",
@@ -100,7 +117,7 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
     select(next)
   }
 
-  function selectionBar(rows: EntrySummary[], theme: Surface) {
+  function selectionBar(rows: EntrySummary[]) {
     const current = selection!
     const selected = rows.filter(item => current.get(item.id) === item.createdAt)
     const full = selected.length === rows.length
@@ -144,7 +161,7 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
         ui.button({ text: "批量移除", size: "small", variant: "danger", disabled, onPress: () => batch({ remove: true }) }),
         ui.button({ text: "完成", size: "small", variant: "ghost", onPress: () => select() }),
       ]),
-      bulkPicker && !disabled && swatches(ui, selected, key, common, color => batch({ color }), theme, () => showColors(false)),
+      bulkPicker && !disabled && swatches(ui, selected, key, common, color => batch({ color }), () => showColors(false)),
     ])
   }
 
@@ -282,13 +299,14 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
     const selected = selection?.get(item.id) === item.createdAt
     if (selected) normal = { ...normal, surface: composite(normal.surface, Theme.Resolve("surface-selected")) }
     const pickerOpen = picker === item.id
-    const hoverInk = item.color ? ui.hex(inkFor(item.color, hover)) : undefined
+    const base = item.color ? Theme.Resolve(palette[item.color]) : undefined
+    const hoverInk = base ? ui.hex(inkFor(base, hover.surface)) : undefined
     const content = renderRow(ui, item, {
       compact, selected, canDrag, alive: isAlive(item), pickerOpen,
       onToggle: selection ? () => toggle(item) : undefined,
-      titleColor: item.color && !pickerOpen ? ui.hex(inkFor(item.color, normal)) : hoverInk,
+      titleColor: base && !pickerOpen ? ui.hex(inkFor(base, normal.surface)) : hoverInk,
       hoverTitleColor: pickerOpen ? undefined : hoverInk,
-      dotColor: item.color ? ui.hex(palette[item.color][normal.dark ? 0 : 1]) : undefined,
+      dotColor: item.color ? palette[item.color] : undefined,
       onOpen: () => open(item), onMenu: () => showMenu(item),
     })
     if (!pickerOpen) return content
@@ -302,7 +320,7 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
       content, swatches(ui, [item], key, item.color, color => {
         cancel()
         return write(() => client.update({ entryID: item.id, color }))
-      }, hover, cancel),
+      }, cancel),
     ])
   }
 
@@ -356,7 +374,7 @@ export function registerPanel(ctx: WindowContext, ui: UiLibrary, client: Client)
       })
     return ui.col({ grow: 1, minH: 0 }, [
       toolbar(view, visible.length),
-      !!selection && selectionBar(visible, theme),
+      !!selection && selectionBar(visible),
       visible.length ? ui.col({ grow: 1, minH: 0, scrollY: true, gap: 4, pad: 8 }, projects)
         : ui.text("没有符合筛选条件的收藏", { color: "text-weak", pad: 16 }),
     ])

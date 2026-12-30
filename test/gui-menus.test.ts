@@ -16,13 +16,18 @@ function host() {
   const Dialog = { PromptAsync: vi.fn(), ConfirmAsync: vi.fn() }
   const CopyText = vi.fn(), Show = vi.fn()
   let revision = 0
+  const avatar: Record<string, string> = {
+    "avatar-cyan": "#46def1ff", "avatar-blue": "#81adffff", "avatar-yellow": "#b8a300ff",
+    "avatar-red": "#ff736cff", "avatar-orange": "#ffab40ff", "avatar-green": "#7bdc85ff",
+    "avatar-purple": "#bd95ffff", "avatar-pink": "#ff88c8ff",
+  }
   const ctx = {
     AddPopover, AddPanel, CreateSignal: () => ({ Version: () => revision, Fire: () => revision++ }),
     services: {
       Popover, Dialog, Toast: { Show }, System: { CopyText }, Layout: { Focus: vi.fn() },
       Store: { Value: () => ({ Get: () => null, Version: () => 0 }) },
       Server: { OnEvent: () => ({ Connect: vi.fn() }) },
-      Theme: { IsDark: () => true, Resolve: () => "#161616ff" },
+      Theme: { IsDark: () => true, Resolve: (token: string) => avatar[token] ?? "#161616ff" },
     },
   }
   const render = () => AddPopover.mock.calls[0][0].render({}, Popover.Open.mock.calls.at(-1)![0])
@@ -85,6 +90,7 @@ async function listHost(tied = false) {
   registerPanel(h.ctx, h.lib, client as unknown as Client)
   const render = () => h.AddPanel.mock.calls[0][0].render({ Memo: (_: string, __: string, build: () => unknown) => build() })
   const button = (text: string) => h.ui.button.mock.calls.findLast(([p]) => p.text === text)![0]
+  const filter = (name: string) => h.ui.box.mock.calls.findLast(([p]) => p.key === "filter-" + name)![0]
   const menu = (label: string) => {
     render()
     h.ui.iconButton.mock.calls.at(-1)![0].onPress()
@@ -118,14 +124,15 @@ async function listHost(tied = false) {
     h.ui.button.mockClear()
     return draw()
   }
-  return { ...h, entries, client, render, draw, menu, button, selectAll, blue, settle, pref: () => pref }
+  return { ...h, entries, client, render, draw, menu, button, filter, selectAll, blue, settle, pref: () => pref }
 }
 
 test("panel preferences, manual drop with tied orders and selection controls", async () => {
   const h = await listHost(true)
-  const { button, menu, pref, draw, render } = h
-  expect(button("全部  3")).toMatchObject({ pressed: true, variant: "neutral" })
-  button("红色  2").onPress()
+  const { button, filter, menu, pref, draw, render } = h
+  expect(filter("all")).toMatchObject({ fill: "surface-selected", label: "全部，已选中，3 条" })
+  expect(h.ui.box.mock.calls.some(([p]) => p.fill === "avatar-red" && p.radius === 4)).toBe(true)
+  filter("red").onPress()
   menu("紧凑视图")
   menu("手动")
   expect(pref()).toEqual({ filter: "red", sort: "manual", compact: true })
@@ -164,7 +171,7 @@ test("bulk color skips replaced rows and exits selection even when colored rows 
   await h.blue()
   const list = await h.settle()
   expect(h.client.batch).toHaveBeenCalledWith({ entryIDs: ["b", "c"], color: "blue" })
-  expect(h.button("蓝色  2")).toBeDefined()
+  expect(h.filter("blue")).toMatchObject({ label: "蓝色，2 条" })
   expect(list.count).toBe(3)
   expect(h.client.list).toHaveBeenCalledTimes(3)
   expect(h.Show).not.toHaveBeenCalled()
@@ -173,7 +180,7 @@ test("bulk color skips replaced rows and exits selection even when colored rows 
 
 test("filtered removal skips hidden colors and entries replaced during confirmation", async () => {
   const h = await listHost()
-  h.button("红色  2").onPress()
+  h.filter("red").onPress()
   h.selectAll()
   h.Dialog.ConfirmAsync.mockImplementation(async () => { h.entries[1].createdAt++; return true })
   await h.button("批量移除").onPress()
@@ -262,7 +269,7 @@ test("row writes refresh without server events, cancelled dialogs do not write, 
   const { press, draw, client } = h
   await press("复制")
   expect(h.CopyText).toHaveBeenCalledWith("完整内容")
-  expect(h.ui.box).toHaveBeenCalledWith(expect.objectContaining({ w: 8, h: 8, radius: 4, fill: "#46def1" }))
+  expect(h.ui.box).toHaveBeenCalledWith(expect.objectContaining({ w: 8, h: 8, radius: 4, fill: "avatar-cyan" }))
   h.Dialog.PromptAsync.mockResolvedValueOnce(null).mockResolvedValueOnce("新标题")
   h.Dialog.ConfirmAsync.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
   await press("改名")
@@ -280,13 +287,13 @@ test("row writes refresh without server events, cancelled dialogs do not write, 
   await press("颜色")
   await draw()
   expect(h.ui.text.mock.calls[0][0]).toBe("新标题")
-  const buttons = h.ui.box.mock.calls.filter(([p]) => p.role === "button")
+  const buttons = h.ui.box.mock.calls.filter(([p]) => p.role === "button" && String(p.key).startsWith("favorite-"))
   expect(buttons).toHaveLength(9)
   expect(h.ui.icon).toHaveBeenCalledWith("check", expect.anything())
   await buttons[8][0].onPress()
   await press("颜色")
   await draw()
-  expect(h.ui.box.mock.calls.filter(([p]) => p.role === "button")).toHaveLength(8)
+  expect(h.ui.box.mock.calls.filter(([p]) => p.role === "button" && String(p.key).startsWith("favorite-"))).toHaveLength(8)
   expect(h.ui.box.mock.calls.some(([p]) => p.label === "清除颜色")).toBe(false)
   await h.ui.box.mock.calls.find(([p]) => p.label === "蓝色")![0].onPress()
   expect(client.update.mock.calls).toEqual([
@@ -294,7 +301,7 @@ test("row writes refresh without server events, cancelled dialogs do not write, 
     [{ entryID: "e", color: null }], [{ entryID: "e", color: "blue" }],
   ])
   await press("移除")
-  expect(h.ui.text.mock.calls[0][1].color).toBe("#81adff")
+  expect(h.ui.text.mock.calls[0][1].color).toBe("#81adffff")
   await h.settle()
   expect(h.ui.text.mock.calls.at(-1)![0]).toBe("还没有收藏的回复")
   expect(h.Dialog.ConfirmAsync).toHaveBeenCalledWith(expect.objectContaining({ destructive: true, confirmLabel: "移除" }))
@@ -343,23 +350,26 @@ test.each(["置顶", "移除"])("%s RPC rejection leaves the cached list intact"
 test("hover uses composited ink and expanded picker paints the overlay only once", async () => {
   const h = panelHost("yellow")
   h.ctx.services.Theme.IsDark = () => false
-  h.ctx.services.Theme.Resolve = token => token === "surface-hover" ? "#0000000a" : "#e4e4e4ff"
+  const base = "#b8a300ff"
+  h.ctx.services.Theme.Resolve = token =>
+    token === "surface-hover" ? "#0000000a" : token === "avatar-yellow" ? base : "#e4e4e4ff"
   const dot = () => h.ui.box.mock.calls.filter(([p]) => p.w === 8 && p.h === 8).at(-1)![0].fill
   await h.draw()
-  const hover = inkFor("yellow", { dark: false, surface: "#dbdbdb" })
-  expect(h.ui.text.mock.calls[0][1]).toMatchObject({ color: "#796400", hoverGroupColor: hover })
+  const normal = inkFor(base, "#e4e4e4")
+  const hover = inkFor(base, "#dbdbdb")
+  expect(h.ui.text.mock.calls[0][1]).toMatchObject({ color: normal, hoverGroupColor: hover })
   expect(h.ui.row.mock.calls.at(-1)![0]).toMatchObject({ hoverGroup: true, hover: "surface-hover" })
-  // The dot shows the light-theme palette swatch, away from the surface-corrected title ink.
-  expect(dot()).toBe(palette.yellow[1])
-  expect(hover).not.toBe(palette.yellow[1])
+  // The dot shows OpenCode's built-in avatar swatch, away from the surface-corrected title ink.
+  expect(dot()).toBe(palette.yellow)
+  expect(hover).not.toBe(palette.yellow)
   await h.press("颜色")
   await h.draw()
   expect(h.ui.col.mock.calls.at(-1)![0].fill).toBe("surface-hover")
   expect(h.ui.row.mock.calls.at(-1)![0].hover).toBeUndefined()
   expect(h.ui.text.mock.calls[0][1].color).toBe(hover)
   // Hover ink changes the title but never the dot.
-  expect(dot()).toBe(palette.yellow[1])
-  expect(h.ui.box.mock.calls.some(([p]) => p.w === 16 && p.fill === hover)).toBe(true)
+  expect(dot()).toBe(palette.yellow)
+  expect(h.ui.box.mock.calls.some(([p]) => p.w === 16 && p.fill === palette.yellow)).toBe(true)
 })
 
 test("five argument swatches can pick without a theme or cancel handler", () => {
