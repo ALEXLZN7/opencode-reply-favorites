@@ -17,11 +17,14 @@ English | [简体中文](README.zh-CN.md)
 
 ---
 
-## Demo
+## Screenshots
 
-[![Reply Favorites demo video](docs/assets/reply-favorites-cover.png)](docs/assets/reply-favorites-demo.mp4)
+| | |
+| --- | --- |
+| ![Grouped by project and session automatically](docs/assets/screenshot-grouping.png) | ![Color a reply from the built-in palette](docs/assets/screenshot-color.png) |
+| ![Filter by color](docs/assets/screenshot-filter.png) | ![Read the full snapshot and jump back](docs/assets/screenshot-reader.png) |
 
-▶ [Play the 22-second demo](docs/assets/reply-favorites-demo.mp4) — 1080p60 MP4, Chinese captions.
+*Captured with a Chinese interface.*
 
 ## Features
 

@@ -17,11 +17,12 @@ OpenCode Desktop 的助手回复收藏夹：把整条助手回复快照式收藏
 
 ---
 
-## 演示
+## 截图
 
-[![Reply Favorites 演示视频](docs/assets/reply-favorites-cover.png)](docs/assets/reply-favorites-demo.mp4)
-
-▶ [播放 22 秒演示视频](docs/assets/reply-favorites-demo.mp4)（1080p60 MP4，中文字幕）。
+| | |
+| --- | --- |
+| ![按项目和会话自动分组](docs/assets/screenshot-grouping.png) | ![用内置色板给回复标颜色](docs/assets/screenshot-color.png) |
+| ![按颜色筛选](docs/assets/screenshot-filter.png) | ![查看全文并一键回跳](docs/assets/screenshot-reader.png) |
 
 ## 功能
 
