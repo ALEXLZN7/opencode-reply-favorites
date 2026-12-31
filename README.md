@@ -17,6 +17,12 @@ English | [简体中文](README.zh-CN.md)
 
 ---
 
+## Demo
+
+[![Reply Favorites demo video](docs/assets/reply-favorites-cover.png)](docs/assets/reply-favorites-demo.mp4)
+
+▶ [Play the 22-second demo](docs/assets/reply-favorites-demo.mp4) — 1080p60 MP4, Chinese captions.
+
 ## Features
 
 - **One-click saving** — a bookmark button sits under every finished assistant reply, and the same action lives in the message context menu. Press it again to remove the favorite; one message never appears twice in a session.

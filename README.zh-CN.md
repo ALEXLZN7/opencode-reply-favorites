@@ -17,6 +17,12 @@ OpenCode Desktop 的助手回复收藏夹：把整条助手回复快照式收藏
 
 ---
 
+## 演示
+
+[![Reply Favorites 演示视频](docs/assets/reply-favorites-cover.png)](docs/assets/reply-favorites-demo.mp4)
+
+▶ [播放 22 秒演示视频](docs/assets/reply-favorites-demo.mp4)（1080p60 MP4，中文字幕）。
+
 ## 功能
 
 - **一键收藏** — 每条已完成的助手回复下方都有书签按钮，消息右键菜单里也有同样的入口。再按一次取消收藏；同一会话里的同一条消息不会出现两份。
